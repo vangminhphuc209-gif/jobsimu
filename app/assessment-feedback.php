@@ -1891,7 +1891,7 @@ function assessment_render_comprehensive_report(int $userId): void
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <a class="btn btn-outline btn-sm" href="<?=url('index.php?page=career&id='.$job['id'])?>">Chi tiết nghề →</a>
-                                    <?php if ($job['id'] == 5 || $job['slug'] === 'giao-vien'): ?>
+                                    <?php if (($job['id'] == 5 || $job['slug'] === 'giao-vien') && function_exists('simulation_3d_available') && simulation_3d_available()): ?>
                                         <a class="btn btn-primary btn-sm" href="<?=url('index.php?page=simulation-3d')?>">🎮 Thử mô phỏng 3D →</a>
                                     <?php else: ?>
                                         <a class="btn btn-primary btn-sm" href="<?=url('index.php?page=simulation&id='.$job['id'])?>">Thử phòng 2D →</a>

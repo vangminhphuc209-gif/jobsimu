@@ -233,6 +233,24 @@ function calculate_simulation_result(array $game, array $decisions, array $missi
     ];
 }
 
+function simulation_3d_available(?string $distIndexPath = null): bool {
+    $path = $distIndexPath ?? (ROOT_PATH . '/game/dist/index.html');
+    return is_file($path);
+}
+
+function simulation_mission_type_labels(): array {
+    return [
+        'single_choice' => '💬 Tình huống xử lý',
+        'trade_off' => '⚖️ Bài toán đánh đổi',
+        'priority_order' => '📋 Sắp xếp quy trình',
+    ];
+}
+
+function simulation_mission_type_label(string $type): string {
+    $labels = simulation_mission_type_labels();
+    return $labels[$type] ?? '💬 Tình huống xử lý';
+}
+
 function select_simulation_missions(array $game): array {
     $all = $game['missions'] ?? [];
     if (count($all) <= 4) {

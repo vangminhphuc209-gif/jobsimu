@@ -149,19 +149,32 @@ if ($page === 'career') {
             </h2>
 
             <?php if ($job['id'] == 5 || $job['slug'] === 'giao-vien'): ?>
-              <div class="simulation-feature-banner p-5 rounded-2xl bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
-                <div>
-                  <div class="flex items-center gap-2 mb-1">
-                    <span class="badge badge-purple">Mô phỏng 3D Unity · Góc nhìn thứ nhất</span>
-                    <span class="text-xs text-slate-500">⏱ Tiết học 45 phút · THCS Bình Minh</span>
+              <?php if (simulation_3d_available()): ?>
+                <div class="simulation-feature-banner p-5 rounded-2xl bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
+                  <div>
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="badge badge-purple">Mô phỏng 3D · Góc nhìn thứ nhất</span>
+                      <span class="text-xs text-slate-500">⏱ Tiết học 45 phút · THCS Bình Minh</span>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900">Người thầy sau tiếng trống trường</h3>
+                    <p class="text-sm text-slate-600 mt-1">Trực tiếp bước vào lớp 8A, nhận nhiệm vụ từ Cô Mai, điều hành 4 nhóm học sinh điều tra hiện tượng đọng nước sân trường và thực hiện phản tư sư phạm.</p>
                   </div>
-                  <h3 class="font-bold text-lg text-slate-900">Người thầy sau tiếng trống trường</h3>
-                  <p class="text-sm text-slate-600 mt-1">Trực tiếp bước vào lớp 8A, nhận nhiệm vụ từ Cô Mai, điều hành 4 nhóm học sinh điều tra hiện tượng đọng nước sân trường và thực hiện phản tư sư phạm.</p>
+                  <a class="btn btn-primary whitespace-nowrap" href="<?=url('index.php?page=simulation-3d')?>">
+                    🎮 Khám phá mô phỏng 3D →
+                  </a>
                 </div>
-                <a class="btn btn-primary whitespace-nowrap" href="<?=url('index.php?page=simulation-3d')?>">
-                  🎮 Khám phá mô phỏng 3D →
-                </a>
-              </div>
+              <?php else: ?>
+                <div class="simulation-feature-banner p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-4">
+                  <div>
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="badge badge-subtle">Mô phỏng 3D · Đang chuẩn bị</span>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900">Người thầy sau tiếng trống trường</h3>
+                    <p class="text-sm text-slate-600 mt-1">Bản trải nghiệm 3D đang được chuẩn bị. Bạn có thể trải nghiệm ngay tình huống nghề Giáo viên bằng mô phỏng 2D bên dưới.</p>
+                  </div>
+                  <span class="btn btn-outline whitespace-nowrap" aria-disabled="true" style="opacity:0.65;cursor:default;">Đang chuẩn bị</span>
+                </div>
+              <?php endif; ?>
             <?php endif; ?>
             
             <?php if ($game): ?>
@@ -254,7 +267,7 @@ if ($page === 'career') {
             </div>
 
             <div class="pt-4 space-y-3">
-              <?php if ($job['id'] == 5 || $job['slug'] === 'giao-vien'): ?>
+              <?php if (($job['id'] == 5 || $job['slug'] === 'giao-vien') && simulation_3d_available()): ?>
                 <a class="btn btn-primary w-full" href="<?=url('index.php?page=simulation-3d')?>">
                   🎮 Trải nghiệm mô phỏng 3D
                 </a>
@@ -429,11 +442,7 @@ if ($page === 'simulation') {
     const checkpointBox = document.getElementById('simReflectionCheckpoint');
     const sceneBox = document.getElementById('simSceneBox');
 
-    const typeLabels = {
-        'single_choice': '⚡ Tình huống khẩn cấp',
-        'trade_off': '⚖️ Bài toán đánh đổi',
-        'priority_order': '📋 Sắp xếp quy trình'
-    };
+    const typeLabels = <?=json_encode(simulation_mission_type_labels(), JSON_UNESCAPED_UNICODE)?>;
 
     function renderMission() {
         const mission = simGame.missions[simIndex];
@@ -560,7 +569,7 @@ if (isset($rawDecisions['keys'], $rawDecisions['choices'])) {
 }
 
 $score = (int)$attempt['score'];
-$rank = $score >= 90 ? 'Phản xạ Xuất sắc' : ($score >= 70 ? 'Phản xạ Sẵn sàng' : ($score >= 50 ? 'Phản xạ Tiềm năng' : 'Đang làm quen'));
+$rank = $score >= 90 ? 'Xử lý vững vàng trong lượt thử' : ($score >= 70 ? 'Xử lý khá tốt trong lượt thử' : ($score >= 50 ? 'Đang hình thành phản xạ' : 'Đang làm quen tình huống'));
 $feelingMap = [
     'excited' => ['icon' => '🤩', 'label' => 'Rất hào hứng & Tràn đầy năng lượng', 'desc' => 'Bạn cảm thấy bị cuốn hút và tìm thấy sự hứng khởi tự nhiên với vai trò này.'],
     'challenged' => ['icon' => '🤔', 'label' => 'Khá áp lực & Còn nhiều thử thách', 'desc' => 'Bạn cảm nhận được sức nặng chuyên môn và thấy cần trang bị thêm kỹ năng.'],
@@ -613,8 +622,11 @@ require ROOT_PATH . '/app/header.php';
     <div class="dashboard-grid">
         <div>
             <div class="card">
-                <span class="eyebrow">Hồ sơ năng lực</span>
-                <h2 class="mt-3 text-2xl font-black">Những năng lực bạn đã bộc lộ</h2>
+                <span class="eyebrow">Biểu hiện trong lượt mô phỏng</span>
+                <h2 class="mt-3 text-2xl font-black">Mức độ xuất hiện kỹ năng qua các lựa chọn</h2>
+                <p class="text-xs text-slate-500 mt-1 mb-3">
+                    Chỉ số tổng (<?=$score?>%) tính theo mức độ phù hợp của 4 quyết định bạn đã chọn. Các thanh bên dưới phản ánh tỷ lệ từng kỹ năng xuất hiện trong bộ tình huống của lượt này (trên thang tối đa 12 điểm), nên có thể thấp hơn 100% khi lượt chơi tập trung vào nhóm kỹ năng khác — đây không phải kết luận năng lực nghề nghiệp tuyệt đối.
+                </p>
                 <div class="sim-skill-list">
                     <?php foreach($skills as $skill=>$value):?>
                     <div>
@@ -654,7 +666,7 @@ require ROOT_PATH . '/app/header.php';
                 <div>
                     <div class="flex items-center gap-2">
                         <b><?=e($mission['title'])?></b>
-                        <span class="task-badge-type type-<?=e($mission['type'] ?? 'single_choice')?>"><?=e($mission['type'] ?? '')?></span>
+                        <span class="task-badge-type type-<?=e($mission['type'] ?? 'single_choice')?>"><?=e(simulation_mission_type_label((string)($mission['type'] ?? 'single_choice')))?></span>
                     </div>
                     <p><?=e($choice['text'])?></p>
                     <small><?=e($choice['feedback'])?></small>
@@ -666,7 +678,7 @@ require ROOT_PATH . '/app/header.php';
         <aside>
             <div class="card side-card">
                 <h3>Ý nghĩa Chỉ số Phản xạ</h3>
-                <p>Chỉ số này không phải điểm thi đậu/rớt. Đó là thước đo mức độ nhạy bén và độ tự nhiên khi bạn hóa thân giải quyết bài toán của ngành nghề này.</p>
+                <p>Chỉ số này phản ánh mức độ phù hợp của các lựa chọn bạn đã chọn trong 4 tình huống giả lập ngắn. Đây không phải điểm đánh giá năng lực nghề nghiệp hay tỷ lệ phù hợp nghề nghiệp.</p>
                 
                 <!-- Pedagogical Action Button Flip -->
                 <a class="btn btn-primary btn-lg w-full mt-4" href="<?=url('index.php?page=career&id='.$attempt['career_id'])?>">
