@@ -3,10 +3,10 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule ^(?:app|database)/ - [F,L]
-RewriteRule ^(?:tests|node_modules)/ - [F,L]
+RewriteRule ^(?:\.git|\.github|\.agents|app|database|data|jobsimu_hnv_data|scripts|docs|markdown|JobSimu3D|tests|node_modules|zip|wt-[^/]+)/ - [F,L]
+RewriteRule ^(?:\.git|\.github|\.agents)(?:$|/) - [F,L]
 </IfModule>
 
-<FilesMatch "^(config\.php|\.env|composer\.(json|lock))$">
+<FilesMatch "^(config(\.example)?\.php|\.env(\.example)?|\.gitignore|composer\.(json|lock)|AGENTS\.md|CLAUDE\.md|README\.md|allupdate\.md)$|\.(sql|sqlite|zip|md|log|bak|dump|py|yml|yaml)$">
 Require all denied
 </FilesMatch>

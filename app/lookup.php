@@ -779,7 +779,7 @@ function lookup_render_page(): void
                 <div class="space-y-2">
                   <?php foreach ($simCareers as $sc): ?>
                     <a class="btn btn-outline btn-sm w-full" href="<?=url('index.php?page=simulation&id='.(int)$sc['id'])?>">🎮 Thử mô phỏng: <?=e($sc['title'])?></a>
-                    <?php if (($sc['slug'] ?? '') === 'giao-vien'): ?>
+                    <?php if (($sc['slug'] ?? '') === 'giao-vien' && simulation_3d_available()): ?>
                       <a class="btn btn-outline btn-sm w-full" href="<?=url('index.php?page=simulation-3d&career=giao-vien')?>">🏫 Trải nghiệm lớp học 3D (Giáo viên)</a>
                     <?php endif; ?>
                   <?php endforeach; ?>
