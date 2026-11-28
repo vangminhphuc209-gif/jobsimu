@@ -52,11 +52,28 @@ Mọi Agent (Orchestrator và Subagents) **BẮT BUỘC** tuân thủ các nguy�
 
 ---
 
-## 3. CỔNG PHÊ DUYỆT CON NGƯỜI (HUMAN APPROVAL GATES)
+## 3. QUYỀN TỰ CHỦ VÀ PHẠM VI THỰC THI
 
-Orchestrator và Agents **BẮT BUỘC DỪNG VÀ XIN PHÉP NGƯỜI DÙNG** trước khi:
+Chủ dự án cho phép Agent tự sửa, kiểm thử, commit, push, merge vào nhánh mặc định và triển khai website lên cPanel production (https://huongnghiepptnt.4devvn.com/) trong phạm vi nhiệm vụ được giao. Không yêu cầu chủ dự án review PR, bấm merge hay upload ZIP trong quy trình thông thường. PR nếu cần chỉ phục vụ CI và nhật ký; Agent tự merge khi đạt các điều kiện bên dưới. Không coi quyền này là quyền vượt qua bảo vệ nhánh, mở rộng quyền truy cập, phát sinh chi phí hoặc thay đổi mục tiêu sản phẩm.
 
-1. Áp dụng database migration lên cơ sở dữ liệu thật hoặc can thiệp lịch sử Git.
-2. Chỉnh sửa routing/cổng vào website PHP (`app/simulation-3d.php`, `app/simulation-controller.php`) để chuyển sang Unity hoặc mở lại `api/game/*`.
-3. Chốt nội dung nhạy cảm liên quan an toàn tâm lý học đường hoặc thay đổi mục tiêu sản phẩm/chi phí tài nguyên ngoài repo.
-4. Tự merge hoặc triển khai lên `main` / production (luôn làm việc trên nhánh riêng và mở PR để review).
+## 4. QUY TRÌNH BẮT BUỘC: BACKUP → TEST → COMMIT → MERGE → DEPLOY → VERIFY
+
+1. Kiểm tra git status, remote, nhánh mặc định, commit đang chạy production và cấu hình triển khai thực tế. Không ghi đè thay đổi chưa commit của người dùng. Đồng bộ an toàn, tạo nhánh nhiệm vụ khi cần.
+2. Trước mỗi lần merge hoặc cập nhật trực tiếp nhánh mặc định, lưu bản code trước thay đổi bằng ref/nhánh backup có timestamp UTC và SHA; push lên GitHub, xác minh remote ref tồn tại. Sau merge lưu SHA kết quả và ref backup/release riêng cho phiên bản mới. Không force-push, reset lịch sử công khai hoặc xóa backup để xử lý xung đột.
+3. Tự kiểm tra diff, PHP lint, unit/integration/regression tests, frontend responsive, luồng đăng nhập và chức năng liên quan; kiểm tra secrets và quyền truy cập. Không bỏ qua lỗi hoặc giả báo kết quả test. Chạy CI bắt buộc nếu repo có cấu hình. Tự sửa lỗi và kiểm thử lại trước merge.
+4. Commit có nội dung rõ ràng; push; tự merge khi kiểm thử đạt và không có xung đột. Xác minh SHA thực tế trên nhánh mặc định. Nếu branch protection yêu cầu điều kiện chưa đạt, đáp ứng điều kiện hợp lệ; không vô hiệu hóa bảo vệ.
+5. Đối với mỗi phiên bản production, trước khi thay đổi server, sao lưu toàn bộ mã đang chạy, cấu hình runtime và dữ liệu cần thiết (database, uploads, dữ liệu người dùng), bằng cơ chế backup nhất quán phù hợp với server. Lưu ngoài document root, quyền truy cập hạn chế, mã hóa khi chứa dữ liệu nhạy cảm; có bản thứ hai ở kho riêng/offsite đã được cấp quyền. Kiểm tra archive, checksum SHA-256, khả năng đọc và phục hồi. Không đưa config, .env, SQL dump hay dữ liệu học sinh lên repo công khai hoặc artifact công khai. Nếu không xác minh được backup, không deploy.
+6. Tự deploy qua kênh được cấu hình và cấp quyền: SSH/SFTP, cPanel Git Version Control hoặc CI/CD có credentials an toàn. Ưu tiên release staging và chuyển đổi atomic nếu hosting hỗ trợ; nếu không, dùng danh sách file rõ ràng, snapshot và phương án phục hồi. Không ghi đè config.php, .env, uploads, database runtime; không dùng thao tác xóa hàng loạt. Không đưa .git, tests, backup, log, secrets vào public_html. Chỉ chạy migration tương thích ngược, không phá dữ liệu, có backup và kiểm thử; migration phá hủy hoặc không thể đảo ngược cần phê duyệt riêng.
+7. Sau deploy, kiểm tra HTTPS, health endpoint, HTTP status, PHP error logs, trang chủ, đăng nhập và luồng bị sửa, responsive khi có browser, kiểm tra file nhạy cảm bị chặn truy cập. Xác minh đúng SHA/release đang chạy. Không khẳng định đã kiểm thử browser nếu không có browser.
+8. Nếu post-deploy thất bại, tự rollback về release tốt gần nhất và kiểm tra lại. Không restore database mù quáng làm mất dữ liệu phát sinh; ưu tiên rollback code tương thích hoặc migration đảo ngược đã kiểm chứng. Nếu rollback có nguy cơ mất dữ liệu, dừng thao tác phá hủy và báo sự cố.
+9. Ghi manifest cho mỗi merge/deploy: timestamp, task, SHA trước/sau, backup refs, backup ID/vị trí không nhạy cảm, checksum, kết quả test, deploy, rollback và URL kiểm chứng. Mỗi phiên bản merge phải có bản lưu riêng; không ghi đè backup cũ. Giữ ref code lâu dài; giữ backup production tối thiểu 90 ngày và ít nhất 10 release gần nhất (không tự xóa khi chưa có chính sách lưu trữ được chủ dự án chấp thuận).
+
+## 5. CREDENTIALS VÀ TỰ ĐỘNG HÓA
+
+Dùng secret manager, GitHub Actions Secrets, SSH key có phạm vi tối thiểu hoặc cấu hình môi trường local được bảo vệ. Không lưu giá trị bí mật trong AGENTS.md, git, ZIP deploy, log hoặc câu trả lời. Được sử dụng credentials đã cấp cho mục đích triển khai; không yêu cầu nhập lại nếu đã có. Không tự tạo hoặc giả định credentials, host, document root hay quyền truy cập. Nếu chưa có kênh deploy hoặc backup, tự xây dựng script/workflow và tài liệu cấu hình phù hợp repo, kiểm thử dry-run; chỉ yêu cầu người dùng thực hiện bước cấp quyền một lần thực sự cần thiết. Không coi việc sửa AGENTS.md là đã thiết lập CI/CD.
+
+## 6. NGOẠI LỆ VÀ BÁO CÁO
+
+Chỉ dừng khi thiếu quyền/công cụ thực tế, backup không đạt, test không đạt sau khi đã thử khắc phục, xung đột không giải được an toàn, hoặc thao tác vượt phạm vi như phá hủy dữ liệu, thay đổi lịch sử Git, mở lại API game bị khóa, chuyển routing Unity, thay đổi nhạy cảm về an toàn học đường hoặc chi phí ngoài phạm vi. Giữ nguyên các bất biến kiến trúc và gameplay tại mục 1–2. Không yêu cầu review thủ công cho các thay đổi thông thường.
+
+Báo cáo cuối nhiệm vụ phải nêu trạng thái thực tế: commit SHA, merge SHA, backup trước/sau, test, deploy, health check, rollback nếu có, blocker còn lại. Không kết thúc bằng hướng dẫn upload ZIP thủ công nếu kênh deploy tự động đã khả dụng. Không giả nhận thành công hay hứa chạy nền. Nếu bị chặn, nêu chính xác bước đã hoàn thành, bước bị chặn và hành động tối thiểu để mở khóa.
