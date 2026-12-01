@@ -1,62 +1,87 @@
-# AGENTS.md — JOBSIMU 3D: NGƯỜI THẦY SAU TIẾNG TRỐNG TRƯỜNG
+# AGENTS.md — HƯỚNG NGHIỆP 360 (JOBSIMU)
 
-> **Tài liệu thiết kế chính hiện hành:** [`docs/TEACHER_8A_REDESIGN.md`](file:///home/minhphuc/jobsimu/docs/TEACHER_8A_REDESIGN.md) (cập nhật định hướng từ GDD gốc [`docs/game3d.md`](file:///home/minhphuc/jobsimu/docs/game3d.md))  
 > **Repository:** `vangminhphuc209-gif/jobsimu`  
-> **Mục tiêu ưu tiên:** Hoàn thiện **Vertical Slice — Một tiết Khoa học tự nhiên Lớp 8A (Trường THCS Bình Minh)** bằng **Unity 6 (`JobSimu3D/`)** góc nhìn thứ nhất, xác định và kiểm thử được.
+> **Website tham chiếu:** `https://huongnghiepptnt.4devvn.com/` (cPanel · PHP + MySQL/MariaDB)  
+> **Tài liệu thiết kế 3D:** [`docs/TEACHER_8A_REDESIGN.md`](file:///home/minhphuc/jobsimu/docs/TEACHER_8A_REDESIGN.md) · [`docs/game3d.md`](file:///home/minhphuc/jobsimu/docs/game3d.md)
 
 ---
 
-## 1. NGUYÊN TẮC KIẾN TRÚC BẤT BIẾN (ARCHITECTURAL INVARIANTS)
+## 1. TỔNG QUAN KIẾN TRÚC & PHÂN HỆ HIỆN HÀNH
 
-Mọi Agent (Orchestrator và Subagents) **BẮT BUỘC** tuân thủ các nguyên tắc bất biến sau:
+Nền tảng **Hướng Nghiệp 360 (JobSimu)** phục vụ học sinh THPT (Lớp 10–12), giáo viên và phụ huynh, gồm các phân hệ chính:
 
-1. **Bảo toàn ứng dụng PHP Legacy & Bản chuyển tiếp Babylon.js:**
-   - **KHÔNG** viết lại hoặc phá vỡ cấu trúc hiện tại của website Hướng Nghiệp 360 (`index.php`, `app/bootstrap.php`, `app/functions.php`, `app/simulations.php`, `app/simulation-controller.php`, `app/simulation-3d.php`).
-   - Giữ `game/` (Babylon.js) như bản cũ trong giai đoạn chuyển tiếp; **KHÔNG** xóa `game/` và **KHÔNG** tự ý trỏ cổng website sang Unity khi chưa có phê duyệt riêng.
-   - Giữ nguyên khóa fail-closed của `api/game/*` (`503 GAME_SYNC_UNAVAILABLE`); **KHÔNG** mở lại API game cũ đang bị khóa và **KHÔNG** sửa đổi bảng cũ trong `database/schema.sql`.
+1. **Tài khoản & Hồ sơ THPT (`app/auth-views.php`, `app/schools.php`):**
+   - Đăng ký/đăng nhập, chọn Tỉnh/Thành phố → Trường học → Khối lớp 10–12 (`provinces`, `schools`, `users`).
+2. **Đánh giá bản thân & Tâm trắc (`index.php`, `app/assessment-hub.php`, `app/assessment-feedback.php`, `app/psychometrics.php`, `app/constraints.php`, `app/soka-mirror.php`):**
+   - Khảo sát Holland (RIASEC), Big Five, CAAS, MBTI, EQ, câu hỏi ràng buộc cá nhân, hồ sơ học tập và báo cáo phản hồi tích lũy.
+3. **Hành trình 4 bước & Tuyển sinh (`app/discover.php`, `app/lookup.php`, `app/compare.php`, `app/plan.php`, `app/training-majors.php`, `app/university-explorer.php`, `app/user-roadmap.php`, `app/ai-roadmap.php`):**
+   - Khám phá nhanh (5 câu), Tra cứu 358 ngành đào tạo / trường / tổ hợp / điểm chuẩn, So sánh ưu tiên (20 câu, tổng trọng số = 100), Lập kế hoạch theo tháng/năm (`YYYY-MM`).
+4. **Mô phỏng trải nghiệm nghề:**
+   - **Mô phỏng 2D (`app/simulation-hub.php`, `app/simulation-controller.php`, `app/simulations.php`):** Gồm 4 tình huống/lượt + Trạm Tự Phản Tư + Nhật ký quyết định (`simulation_attempts`).
+   - **Mô phỏng 3D:** Bản chính bằng Unity 6 (`JobSimu3D/`, scene `JobSimu3D/Assets/_JobSimu/Scenes/SharedFrameworkDemo.unity`) cho tiết Khoa học tự nhiên Lớp 8A (THCS Bình Minh); bản web chuyển tiếp Babylon.js nằm tại `game/` (`app/simulation-3d.php`). Chỉ hiển thị sẵn sàng khi có build `game/dist/index.html` (`simulation_3d_available()`); nếu chưa có phải hiển thị **"Đang chuẩn bị"** ngay tại danh sách.
+5. **Trợ lý La Bàn (`app/may-chat-api.php`, `app/may-knowledge.php`, `app/may-prompt.php`, `app/may-actions.php`, `app/may-widget.php`, `app/chat-providers.php`):**
+   - Chatbot hướng nghiệp dùng RAG từ danh mục ngành đào tạo, cấu hình failover nhà cung cấp (Groq / Cloudflare) hoàn toàn ở phía server.
+6. **Quản trị & Kiểm tra hệ thống (`admin.php`, `app/admin-chatbot.php`, `app/admin-simulations.php`, `app/majors-admin.php`, `app/admissions-admin.php`, `health.php`):**
+   - Yêu cầu quyền `admin` (`require_admin()`).
 
-2. **Unity `JobSimu3D/` là bản game 3D chính:**
-   - Toàn bộ mã nguồn và scene 3D chính nằm trong `JobSimu3D/` (Unity 6 URP, New Input System, góc nhìn thứ nhất), scene vận hành chính là `JobSimu3D/Assets/_JobSimu/Scenes/SharedFrameworkDemo.unity`.
-   - Chưa mở rộng sang nghề khác (Lập trình viên, Bác sĩ, Công an chỉ giữ định danh) và chưa xây cả ngày làm việc trước khi một tiết học 45 phút đạt nghiệm thu.
+---
+
+## 2. NGUYÊN TẮC KIẾN TRÚC BẤT BIẾN (ARCHITECTURAL INVARIANTS)
+
+Mọi Agent **BẮT BUỘC** tuân thủ các nguyên tắc sau:
+
+1. **Bảo toàn ứng dụng PHP & Bản chuyển tiếp `game/`:**
+   - **KHÔNG** viết lại hoặc phá vỡ cấu trúc hiện tại của `index.php`, `app/bootstrap.php`, `app/functions.php`, `app/simulations.php`, `app/simulation-controller.php`, `app/simulation-3d.php`.
+   - Giữ `game/` (Babylon.js) trong giai đoạn chuyển tiếp; **KHÔNG** xóa `game/` và **KHÔNG** tự ý trỏ cổng website sang Unity khi chưa có phê duyệt riêng.
+   - Giữ nguyên khóa fail-closed của `api/game/*` (`503 GAME_SYNC_UNAVAILABLE`); **KHÔNG** mở lại API game cũ và **KHÔNG** sửa đổi bảng cũ trong `database/schema.sql`.
+
+2. **Bảo mật dữ liệu, mã nguồn & phân quyền:**
+   - Tuyệt đối không commit `config.php`, `.env`, `*.sqlite`, `*.zip`, `database/backups/` hay API key vào Git.
+   - Duy trì chặn truy cập HTTP trong [`.htaccess`](file:///home/minhphuc/jobsimu/.htaccess) đối với `app/`, `database/`, `data/`, `jobsimu_hnv_data/`, `scripts/`, `docs/`, `markdown/`, `JobSimu3D/`, `tests/`, `node_modules/`, `zip/`, `.git/`, cùng `config.php`, `.env`, `*.sql`, `*.zip`, `*.md`.
+   - Mọi endpoint đọc/ghi dữ liệu cá nhân phải kiểm tra phiên đăng nhập (`require_login()`), `user_id` tại server (chống IDOR), CSRF token cho POST (`verify_csrf()`), prepared statements và output escaping (`e()`).
+   - Không gửi API key AI xuống client; không tin điểm số hoặc `user_id` do client tự gửi.
 
 3. **Gameplay xác định & Không dùng LLM trong vòng chơi:**
-   - Toàn bộ trạng thái học sinh, đánh giá năng lực, chuyển giai đoạn và điều khiển nhiệm vụ chạy xác định (deterministic) trong C# (`ScenarioSession`), có thể replay và kiểm thử tự động.
-   - Tuyệt đối không dùng `eval()`, không dùng LLM quyết định trạng thái học sinh, chấm năng lực hay điều phối nhiệm vụ.
+   - Tính điểm mô phỏng 2D (`calculate_simulation_result()`), đánh giá tâm trắc (`score_assessment_scientific()`), và logic 3D (`ScenarioSession`) phải chạy xác định (deterministic) và kiểm thử tự động được.
+   - Tuyệt đối không dùng `eval()`, không dùng LLM quyết định điểm số, trạng thái học sinh hay điều phối nhiệm vụ.
 
-4. **Lưu cục bộ trung thực & chống giả mạo:**
-   - Tiến độ và phản tư lưu cục bộ trên thiết bị (`LocalSaveStore`), ghi rõ chưa đồng bộ tài khoản.
-   - Không dùng dữ liệu lưu do client tự khai làm bằng chứng năng lực được server xác thực; luôn bảo toàn bản lưu lỗi (`.corrupt`), không ghi đè bằng phiên trống hay autosave.
-
-5. **Không dùng chỉ số đánh giá đơn lẻ (No Single-Score Metric):**
-   - Tuyệt đối cấm kết luận kiểu "Bạn phù hợp nghề giáo viên X%" hoặc "Bạn không phù hợp nghề", và không hiển thị chỉ số bí mật (như "thấu cảm 80", "hiểu bài 60") trên đầu nhân vật.
-   - Báo cáo cuối tiết mang tên **"Hồ sơ trải nghiệm nghề giáo viên — phiên thử nghiệm"**, tách rõ dữ liệu quan sát, tự báo cáo của người chơi và suy luận hệ thống giới hạn trong phiên đó, kèm giải thích thay thế khách quan.
-
-6. **Chuẩn mực Sư phạm & An toàn Tâm lý Học đường:**
-   - Không thưởng điểm cho hành vi sỉ nhục học sinh, không gán nhãn cố định về năng lực/tính cách hay tự chẩn đoán y khoa/tâm lý cho học sinh (hồ sơ ban đầu chỉ là trạng thái khởi đầu theo tình huống).
-   - Không đánh đồng học sinh im lặng với "không hiểu bài", và không lấy câu trả lời đúng của một học sinh để kết luận cả lớp đã hiểu.
+4. **Trung thực dữ liệu, giao diện & chuẩn mực sư phạm:**
+   - Đối tượng sử dụng là **học sinh THPT, giáo viên, phụ huynh**: không hiển thị mã kỹ thuật thô (`SINGLE_CHOICE`, `TRADE_OFF`, `null`, `undefined`, `NaN`), không dịch máy sai ngữ cảnh (ví dụ: dùng *"phiếu phản hồi cuối giờ"*, không dùng *"phiếu thoát hiểm"*), không gắn nhãn *"Tình huống khẩn cấp"* cho hoạt động bình thường.
+   - Không dùng chỉ số đánh giá đơn lẻ để kết luận *"phù hợp X%"* hay *"không phù hợp nghề"*; không dùng lời khen phóng đại (*"đỉnh cao"*, *"xuất sắc"*, *"bậc thầy"*) hay khẳng định năng lực tuyệt đối sau một lượt mô phỏng ngắn.
+   - Phân biệt rõ **"Chưa có dữ liệu xác minh"** với giá trị `0` trong tuyển sinh; phân biệt tình huống giả lập, gợi ý AI và dữ liệu chính thức có nguồn dẫn.
+   - Chức năng chưa triển khai trên môi trường chạy phải hiển thị **"Đang chuẩn bị"** ngay tại danh sách, không quảng bá như đã sẵn sàng.
+   - Bối cảnh 3D chuẩn hóa là **Trường THCS Bình Minh — Lớp 8A** (Khoa học tự nhiên, Cô Mai), lưu cục bộ trung thực (`LocalSaveStore`), không gán nhãn hay tự chẩn đoán tâm lý học sinh.
 
 ---
 
-## 2. BỐI CẢNH & VÒNG LẶP CHUẨN (THCS BÌNH MINH — LỚP 8A)
+## 3. CHẠY LOCAL & KIỂM THỬ
 
-- **Bối cảnh thống nhất:** Trường THCS Bình Minh hư cấu tại Việt Nam; người chơi là giáo viên mới phụ trách một tiết **Khoa học tự nhiên Lớp 8A** (45 phút: `07:30–08:15`, kèm khoảng chuẩn bị `07:10–07:30`) dưới sự hướng dẫn của **Cô Mai**.
-- **Chủ đề tiết học:** Điều tra vì sao một số vị trí trong sân trường đọng nước sau mưa, thông qua quan sát và so sánh mẫu.
-- **Tuyên bố trung thực:** Đây là tình huống thiết kế trải nghiệm nghề; chưa tự tuyên bố đã phù hợp chương trình chính thức hay được giáo viên chuyên môn thẩm định. Mục tiêu thời gian chơi thực 20–30 phút cần được đo bằng playtest.
-- **Vòng lặp 6 giai đoạn (có điều kiện chuyển rõ ràng, không auto-chuyển sau 1 thao tác):**
-  1. **A. Nhận nhiệm vụ (`Briefing`)** — Cô Mai nêu mục tiêu, người chơi có thể hỏi thêm thông tin mà cô thực sự có cơ sở biết.
-  2. **B. Chuẩn bị (`Preparation`)** — Đọc bài cũ, kiểm tra học liệu/thiết bị, chuẩn bị trình chiếu/bản in/thẻ nhóm; được phép phối hợp nhiều phương án nếu còn thời gian và vật liệu.
-  3. **C. Mở đầu tiết học (`Opening`)** — Nêu nhiệm vụ và kiểm tra học sinh hiểu yêu cầu trước khi làm việc nhóm.
-  4. **D. Điều hành lớp (`Facilitating`)** — Thực hiện nhiều hành động trên 4 nhóm (12 học sinh: Linh, Nam, Hà, Minh + 8 học sinh nền), xem bài làm, hỏi làm rõ, gợi ý/chia nhỏ, minh họa, giao mở rộng, kiểm tra chéo, quay lại kiểm tra bằng ví dụ mới.
-  5. **E. Kiểm tra việc học (`CheckingLearning`)** — Thu bài làm, giải thích miệng hoặc phiếu ngắn (nêu rõ giới hạn từng nguồn) và điều chỉnh cách dạy dựa trên kết quả kiểm tra.
-  6. **F. Phản tư (`Reflection`)** — Xem lại diễn biến, chọn bài làm/sự kiện làm bằng chứng, ghi điều giữ lại/thay đổi/cần thử ở tiết sau và nhận phản hồi từ Cô Mai có dẫn lại sự kiện cụ thể.
+- **Chạy web server local:**
+  ```bash
+  php -S localhost:8000 -t /home/minhphuc/jobsimu
+  ```
+- **Chạy các bộ kiểm thử chính trong `tests/`:**
+  ```bash
+  php tests/simulation-audit-regression-test.php
+  php tests/security-performance-test.php
+  php tests/cumulative-assessment-feedback-test.php
+  php tests/journey-logic-test.php
+  php tests/journey-state-test.php
+  php tests/result-logic-test.php
+  php tests/may-knowledge-test.php
+  php tests/may-actions-test.php
+  php tests/may-chat-test.php
+  php tests/chat-providers-test.php
+  ```
+- Luôn kiểm thử giao diện trên cả desktop (`1440px`) và mobile (`360px`), kiểm tra lỗi console và tràn ngang (`scrollWidth <= innerWidth`).
 
 ---
 
-## 3. CỔNG PHÊ DUYỆT CON NGƯỜI (HUMAN APPROVAL GATES)
+## 4. CỔNG PHÊ DUYỆT CON NGƯỜI (HUMAN APPROVAL GATES)
 
-Orchestrator và Agents **BẮT BUỘC DỪNG VÀ XIN PHÉP NGƯỜI DÙNG** trước khi:
+Agent **BẮT BUỘC DỪNG VÀ XIN PHÉP NGƯỜI DÙNG** trước khi:
 
-1. Áp dụng database migration lên cơ sở dữ liệu thật hoặc can thiệp lịch sử Git.
-2. Chỉnh sửa routing/cổng vào website PHP (`app/simulation-3d.php`, `app/simulation-controller.php`) để chuyển sang Unity hoặc mở lại `api/game/*`.
-3. Chốt nội dung nhạy cảm liên quan an toàn tâm lý học đường hoặc thay đổi mục tiêu sản phẩm/chi phí tài nguyên ngoài repo.
+1. Áp dụng migration lên cơ sở dữ liệu thật hoặc can thiệp lịch sử Git.
+2. Chỉnh sửa routing/cổng `app/simulation-3d.php` / `app/simulation-controller.php` để chuyển sang Unity hoặc mở lại `api/game/*`.
+3. Thay đổi quy tắc mở khóa tài khoản hàng loạt, nội dung nhạy cảm về tâm lý học đường hoặc công thức điểm ảnh hưởng dữ liệu lịch sử.
 4. Tự merge hoặc triển khai lên `main` / production (luôn làm việc trên nhánh riêng và mở PR để review).
