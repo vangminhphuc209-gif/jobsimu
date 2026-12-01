@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hành trình của một đơn hàng — Mô phỏng Logistics 3D</title>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Không gian kho hàng 3D"></canvas>
+  <div id="crosshair" aria-hidden="true"></div>
+
+  <div class="hud-top-left" id="hud-mission">
+    <span class="hud-phase-badge" id="hud-step">Đang tải...</span>
+    <h1 class="hud-mission-title" id="hud-title">Hành trình của một đơn hàng</h1>
+    <p class="hud-mission-desc" id="hud-desc">Vui lòng chờ tải mô hình kho hàng...</p>
+    <div class="hud-progress-bar"><div class="hud-progress-fill" id="hud-progress" style="width:0%"></div></div>
+  </div>
+
+  <div class="hud-top-right">
+    <button class="hud-btn hud-btn-primary" id="btn-wms">💻 WMS (Tab)</button>
+    <button class="hud-btn" id="btn-hint">💡 Gợi ý</button>
+    <button class="hud-btn" id="btn-mute">🔊 Âm thanh</button>
+    <button class="hud-btn" id="btn-pause">⏸ Menu (Esc)</button>
+  </div>
+
+  <button id="interact-prompt" type="button">
+    <span>[E]</span>
+    <span id="interact-label">Tương tác</span>
+  </button>
+
+  <div class="hud-sync-pill" id="sync-status">💾 Lưu trên thiết bị</div>
+  <div id="toast-box" aria-live="polite"></div>
+
+  <!-- Mobile controls -->
+  <div class="mobile-controls" id="mobile-controls">
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div class="mobile-actions">
+      <button class="mobile-act-btn" id="mobile-interact-btn">Tương tác (E)</button>
+      <button class="mobile-act-btn" id="mobile-wms-btn">Mở WMS</button>
+    </div>
+  </div>
+
+  <!-- Shared Modal Backdrop -->
+  <div class="modal-backdrop open" id="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-head"><h2>Đang khởi tạo không gian 3D...</h2></div>
+      <div class="modal-body" id="loading-status">Đang tải tài nguyên kho hàng (GLB)...</div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

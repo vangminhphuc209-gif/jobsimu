@@ -55,44 +55,43 @@ require ROOT_PATH . '/app/header.php';
 
 <div class="container" style="max-width: var(--max-w-content); margin-top: var(--space-6); margin-bottom: var(--space-12);">
 
-    <!-- NHÓM 1: KHÔNG GIAN 3D — VERTICAL SLICE GIÁO VIÊN THCS BÌNH MINH -->
-    <?php $is3dReady = simulation_3d_available(); ?>
+    <!-- NHÓM 1: KHÔNG GIAN 3D — LOGISTICS CAREER SIMULATOR -->
+    <?php $is3dReady = simulation_logistics_3d_available(); ?>
     <section class="card" style="border: 2px solid var(--primary-light); background: linear-gradient(135deg, var(--surface) 0%, var(--surface-alt) 100%); padding: var(--space-6); margin-bottom: var(--space-8); box-shadow: var(--shadow-sm);" aria-labelledby="heading-3d-sim">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div style="flex: 1; min-width: 280px;">
                 <span class="badge" style="background: <?= $is3dReady ? 'var(--primary)' : 'var(--surface-alt)' ?>; color: <?= $is3dReady ? '#fff' : 'var(--muted)' ?>; border: 1px solid <?= $is3dReady ? 'var(--primary)' : 'var(--border)' ?>; font-size: var(--text-xs); font-weight: 700; margin-bottom: var(--space-2); display: inline-block;">
-                    <?= $is3dReady ? '🎮 KHÔNG GIAN 3D · BẢN THỰC NGHIỆM' : '⏳ KHÔNG GIAN 3D · ĐANG CHUẨN BỊ' ?>
+                    <?= $is3dReady ? '📦 KHÔNG GIAN 3D · TRẢI NGHIỆM MỚI' : '⏳ KHÔNG GIAN 3D · ĐANG CHUẨN BỊ' ?>
                 </span>
                 <h2 id="heading-3d-sim" style="font-size: var(--text-2xl); font-weight: 800; margin: var(--space-2) 0; color: var(--text);">
-                    Người thầy sau tiếng trống trường
+                    Hành trình của một đơn hàng (Logistics 3D)
                 </h2>
                 <p style="font-size: var(--text-sm); color: var(--text); line-height: var(--leading-relaxed); margin: 0 0 var(--space-3);">
-                    Vào vai giáo viên mới nhận nhiệm vụ phụ trách tiết Khoa học tự nhiên Lớp 8A tại trường THCS Bình Minh. Dưới sự hướng dẫn của Cô Mai, bạn sẽ chuẩn bị bài dạy, điều phối 4 nhóm học sinh và kiểm tra mức độ hiểu bài.
+                    Vào vai nhân viên vận hành kho &amp; hỗ trợ điều phối đơn hàng tại Trung tâm phân phối Bình An. Bạn sẽ trực tiếp kiểm đếm hàng nhập, phân loại hàng lỗi, lưu kho, soạn đơn trên hệ thống WMS, xử lý đơn thiếu hàng và bàn giao xuất kho.
                 </p>
 
                 <?php if ($is3dReady): ?>
-                    <!-- Technical & Hardware Warnings (only shown when playable) -->
                     <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); margin-bottom: var(--space-4); font-size: var(--text-xs); color: var(--muted); line-height: var(--leading-relaxed);">
                         <div style="margin-bottom: 4px;">
-                            💻 <strong>Yêu cầu thiết bị:</strong> Máy tính để bàn hoặc Laptop có bàn phím và chuột (WASD di chuyển, chuột xoay góc nhìn, E tương tác). Chưa hỗ trợ điện thoại cảm ứng.
+                            💻 <strong>Thiết bị hỗ trợ:</strong> Máy tính (WASD + Chuột + E) và Điện thoại/Tablet (Joystick cảm ứng).
                         </div>
                         <div style="margin-bottom: 4px;">
-                            💾 <strong>Lưu trữ cục bộ:</strong> Kết quả lưu trực tiếp trên trình duyệt thiết bị này (Local Storage), chưa đồng bộ tài khoản.
+                            💾 <strong>Lưu tiến độ:</strong> Tự động lưu trên thiết bị và đồng bộ phiên khi đăng nhập tài khoản.
                         </div>
                         <div>
-                            ⚖️ <strong>Chuẩn mực sư phạm:</strong> Tình huống mô phỏng để cảm nhận thực tế nghề giáo, không dùng để gán nhãn hay kết luận khả năng học sinh.
+                            ⚖️ <strong>Chuẩn mực hướng nghiệp:</strong> Báo cáo ghi nhận hành vi quan sát được và tự phản tư, không gán nhãn phần trăm phù hợp nghề.
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3">
-                        <a class="btn btn-primary" href="<?=url('index.php?page=simulation-3d&career=giao-vien')?>" style="padding: 10px 20px; font-weight: 600;">
-                            Vào trường học 3D →
+                        <a class="btn btn-primary" href="<?=url('index.php?page=simulation-3d&career=chuyen-vien-logistics')?>" style="padding: 10px 20px; font-weight: 600;">
+                            Vào trung tâm phân phối 3D →
                         </a>
-                        <span style="font-size: var(--text-xs); color: var(--muted);">Khoảng 20–30 phút trải nghiệm</span>
+                        <span style="font-size: var(--text-xs); color: var(--muted);">Khoảng 15–20 phút trải nghiệm</span>
                     </div>
                 <?php else: ?>
                     <div style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); margin-bottom: var(--space-4); font-size: var(--text-xs); color: var(--muted); line-height: var(--leading-relaxed);">
-                        ⏳ <strong>Trạng thái:</strong> Bản chơi 3D đang được chuẩn bị cho môi trường này. Bạn có thể trải nghiệm ngay các tình huống nghề Giáo viên ở mục <strong>Tình huống tương tác 2D</strong> bên dưới.
+                        ⏳ <strong>Trạng thái:</strong> Đang chuẩn bị bản dựng 3D cho môi trường này. Bạn có thể trải nghiệm các tình huống nghề nghiệp ở mục <strong>Tình huống tương tác 2D</strong> bên dưới.
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <span class="btn btn-outline" aria-disabled="true" style="padding: 10px 20px; font-weight: 600; opacity: 0.65; cursor: default;">
@@ -106,9 +105,9 @@ require ROOT_PATH . '/app/header.php';
             </div>
 
             <div style="background: var(--surface); border: 1.5px dashed var(--border); border-radius: var(--radius-lg); padding: var(--space-5); text-align: center; min-width: 180px;" aria-hidden="true">
-                <span style="font-size: 2.5rem; display: block; margin-bottom: var(--space-2);">🏫</span>
-                <strong style="font-size: var(--text-sm); color: var(--text); display: block;">LỚP 8A THCS</strong>
-                <span style="font-size: var(--text-xs); color: var(--muted); display: block; margin-top: 4px;"><?= $is3dReady ? 'Tiết học 45 phút' : 'Đang chuẩn bị' ?></span>
+                <span style="font-size: 2.5rem; display: block; margin-bottom: var(--space-2);">📦</span>
+                <strong style="font-size: var(--text-sm); color: var(--text); display: block;">KHO PHÂN PHỐI 3D</strong>
+                <span style="font-size: var(--text-xs); color: var(--muted); display: block; margin-top: 4px;"><?= $is3dReady ? 'Ca vận hành 6 khu vực' : 'Đang chuẩn bị' ?></span>
             </div>
         </div>
     </section>

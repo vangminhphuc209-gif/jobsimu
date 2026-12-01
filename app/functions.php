@@ -238,6 +238,11 @@ function simulation_3d_available(?string $distIndexPath = null): bool {
     return is_file($path);
 }
 
+function simulation_logistics_3d_available(?string $distIndexPath = null): bool {
+    $path = $distIndexPath ?? (ROOT_PATH . '/game-logistics/dist/index.html');
+    return is_file($path);
+}
+
 function simulation_mission_type_labels(): array {
     return [
         'single_choice' => '💬 Tình huống xử lý',
