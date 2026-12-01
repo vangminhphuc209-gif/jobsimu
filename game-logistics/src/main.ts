@@ -1,0 +1,468 @@
+import './styles/app.css';
+import { Color4, Engine, Scene } from '@babylonjs/core';
+import { AudioManager } from './core/AudioManager';
+import { buildCareerReport } from './domain/assessment';
+import { createInitialGameState } from './domain/scenarioData';
+import { reduceSession } from './domain/sessionReducer';
+import { GameAction, GameState } from './domain/types';
+import { raycastInteractable } from './engine/interaction';
+import { PlayerController } from './engine/playerController';
+import { LogisticsApiClient } from './persistence/apiClient';
+import { clearLocalState, loadLocalState, saveLocalState } from './persistence/localSave';
+import { getMissionDisplay } from './ui/missionGuidance';
+import { getNpcDialogue } from './ui/npcModal';
+import { renderPreSurveyModal, renderReflectionModal, renderReportModal } from './ui/surveyReportModal';
+import { renderWmsContent, WmsTab } from './ui/wmsModal';
+import { InteractableMetadata } from './world/layoutData';
+import { buildWarehouseWorld } from './world/warehouseBuilder';
+
+function isTouchDevice(): boolean {
+  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+}
+
+function webglSupported(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(window.WebGL2RenderingContext && c.getContext('webgl2')) || !!c.getContext('webgl');
+  } catch {
+    return false;
+  }
+}
+
+async function bootstrap(): Promise<void> {
+  const modalBackdrop = document.getElementById('modal-backdrop')!;
+  const syncStatusEl = document.getElementById('sync-status')!;
+  const toastBox = document.getElementById('toast-box')!;
+  const interactPrompt = document.getElementById('interact-prompt')!;
+  const interactLabel = document.getElementById('interact-label')!;
+
+  if (!webglSupported()) {
+    modalBackdrop.innerHTML = `
+      <div class="modal-card" style="max-width:540px;">
+        <div class="modal-head"><h2>Thiết bị chưa hỗ trợ đồ họa 3D (WebGL)</h2></div>
+        <div class="modal-body">
+          <p>Trình duyệt hoặc thiết bị hiện tại không bật WebGL. Bạn vẫn có thể trải nghiệm các tình huống nghề nghiệp ở chế độ 2D trên website.</p>
+        </div>
+        <div class="modal-foot">
+          <a class="btn btn-primary" href="../index.php?page=simulations">Quay lại Phòng mô phỏng 2D</a>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  const audio = new AudioManager();
+  const api = new LogisticsApiClient();
+
+  let state: GameState = createInitialGameState();
+  let activeWmsTab: WmsTab = 'overview';
+  let activeModal: 'none' | 'start' | 'pre' | 'wms' | 'npc' | 'pause' | 'reflection' | 'report' = 'start';
+  let hintLevel = 1;
+  let currentTarget: InteractableMetadata | null = null;
+  let lowQuality = false;
+
+  const saved = loadLocalState();
+  if (saved.status === 'ok' && saved.envelope) {
+    state = saved.envelope.state;
+  }
+
+  const engine = new Engine(canvas, !lowQuality, { preserveDrawingBuffer: false, stencil: true });
+  const scene = new Scene(engine);
+  scene.clearColor = new Color4(0.06, 0.09, 0.15, 1);
+
+  const player = new PlayerController(scene, canvas);
+  player.setPaused(true);
+
+  const showToast = (msg: string, kind: 'info' | 'ok' | 'err' = 'info'): void => {
+    const el = document.createElement('div');
+    el.className = `toast ${kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : ''}`;
+    el.textContent = msg;
+    toastBox.appendChild(el);
+    setTimeout(() => el.remove(), 3600);
+  };
+
+  if (saved.status === 'corrupt' && saved.message) {
+    showToast(saved.message, 'err');
+  }
+
+  await buildWarehouseWorld(scene, lowQuality);
+
+  // Try optional PHP session sync
+  const synced = await api.initSession(state.seed);
+  syncStatusEl.textContent = synced ? '☁️ Đã đồng bộ tài khoản' : '💾 Lưu trên thiết bị (chưa đồng bộ)';
+
+  const updateHud = (): void => {
+    const m = getMissionDisplay(state);
+    document.getElementById('hud-step')!.textContent = m.stepLabel;
+    document.getElementById('hud-title')!.textContent = m.title;
+    document.getElementById('hud-desc')!.textContent = m.instruction;
+    (document.getElementById('hud-progress') as HTMLElement).style.width = `${m.progressPercent}%`;
+  };
+
+  const closeModal = (): void => {
+    activeModal = 'none';
+    modalBackdrop.classList.remove('open');
+    modalBackdrop.innerHTML = '';
+    player.setPaused(false);
+  };
+
+  const dispatch = (action: GameAction): void => {
+    const prevPhase = state.phase;
+    const res = reduceSession(state, action);
+    state = res.state;
+    if (res.accepted) {
+      audio.play(state.phase !== prevPhase ? 'complete' : 'scan');
+      showToast(res.message, 'ok');
+      saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
+      if (res.event) {
+        void api.sendEvent(state.seq, res.event.type, res.event.payload);
+      }
+    } else {
+      audio.play('error');
+      showToast(res.message, 'err');
+    }
+
+    updateHud();
+
+    if (state.phase === 'reflection' && activeModal !== 'reflection') {
+      openReflectionModal();
+      return;
+    }
+    if (state.phase === 'completed' && action.type === 'SUBMIT_POST_AND_REFLECTION') {
+      const report = buildCareerReport(state);
+      void api.finishSession(state, report);
+      openReportModal();
+      return;
+    }
+    if (activeModal === 'wms') {
+      renderWms();
+    }
+  };
+
+  const renderWms = (): void => {
+    activeModal = 'wms';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    renderWmsContent(
+      modalBackdrop,
+      state,
+      activeWmsTab,
+      (tab) => {
+        audio.play('click');
+        activeWmsTab = tab;
+        renderWms();
+      },
+      dispatch,
+      closeModal
+    );
+  };
+
+  const openWms = (preferredTab?: WmsTab): void => {
+    audio.unlock();
+    if (preferredTab) activeWmsTab = preferredTab;
+    dispatch({ type: 'OPEN_WMS' });
+    renderWms();
+  };
+
+  const openNpc = (npcId: string): void => {
+    audio.unlock();
+    dispatch({ type: 'TALK_NPC', npcId });
+    const d = getNpcDialogue(npcId, state);
+    activeModal = 'npc';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    modalBackdrop.innerHTML = `
+      <div class="modal-card" style="max-width:560px;">
+        <div class="modal-head"><h2>${d.name}</h2><button class="btn" id="npc-close">Đóng</button></div>
+        <div class="modal-body">
+          <div style="font-size:12px;color:#38bdf8;margin-bottom:8px;">${d.role}</div>
+          <p style="margin:0 0 10px;">${d.message}</p>
+          <div class="card-box" style="font-size:12px;color:#cbd5e1;">💡 <b>Ghi chú nghiệp vụ:</b> ${d.tip}</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-primary" id="npc-ok">Đã hiểu</button>
+        </div>
+      </div>
+    `;
+    modalBackdrop.querySelector('#npc-close')?.addEventListener('click', closeModal);
+    modalBackdrop.querySelector('#npc-ok')?.addEventListener('click', closeModal);
+  };
+
+  const openReflectionModal = (): void => {
+    activeModal = 'reflection';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    renderReflectionModal(modalBackdrop, dispatch, () => {});
+  };
+
+  const openReportModal = (): void => {
+    activeModal = 'report';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    renderReportModal(
+      modalBackdrop,
+      state,
+      () => {
+        clearLocalState();
+        state = createInitialGameState();
+        saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
+        updateHud();
+        closeModal();
+      },
+      closeModal
+    );
+  };
+
+  const openPauseModal = (): void => {
+    activeModal = 'pause';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    modalBackdrop.innerHTML = `
+      <div class="modal-card" style="max-width:520px;">
+        <div class="modal-head"><h2>Tạm dừng & Cài đặt</h2><button class="btn" id="p-resume">Tiếp tục</button></div>
+        <div class="modal-body">
+          <div class="card-box">
+            <label style="display:block;margin-bottom:6px;">Độ nhạy chuột: <b id="sens-val">1.0</b></label>
+            <input type="range" id="p-sens" min="0.5" max="2.0" step="0.1" value="1.0" />
+          </div>
+          <div class="card-box">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="p-reduced" /> Giảm chuyển động camera (Reduced Motion)
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" id="p-reset-pos">Về vị trí xuất phát (Nếu bị kẹt)</button>
+            <button class="btn" id="p-restart">Chơi lại từ đầu</button>
+            ${state.phase === 'completed' ? `<button class="btn btn-primary" id="p-report">Xem báo cáo</button>` : ''}
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-primary" id="p-resume-2">Quay lại kho 3D</button>
+        </div>
+      </div>
+    `;
+    const sensEl = modalBackdrop.querySelector('#p-sens') as HTMLInputElement;
+    sensEl.addEventListener('input', () => {
+      const val = Number(sensEl.value);
+      modalBackdrop.querySelector('#sens-val')!.textContent = val.toFixed(1);
+      player.applySettings({ sensitivity: val });
+    });
+    const redEl = modalBackdrop.querySelector('#p-reduced') as HTMLInputElement;
+    redEl.addEventListener('change', () => player.applySettings({ reducedMotion: redEl.checked }));
+    modalBackdrop.querySelector('#p-reset-pos')?.addEventListener('click', () => {
+      player.resetPosition();
+      closeModal();
+      showToast('Đã đưa bạn về Văn phòng điều phối (Vùng A).', 'info');
+    });
+    modalBackdrop.querySelector('#p-restart')?.addEventListener('click', () => {
+      clearLocalState();
+      state = createInitialGameState();
+      updateHud();
+      player.resetPosition();
+      closeModal();
+    });
+    modalBackdrop.querySelector('#p-report')?.addEventListener('click', openReportModal);
+    modalBackdrop.querySelector('#p-resume')?.addEventListener('click', closeModal);
+    modalBackdrop.querySelector('#p-resume-2')?.addEventListener('click', closeModal);
+  };
+
+  const openStartModal = (): void => {
+    activeModal = 'start';
+    player.setPaused(true);
+    modalBackdrop.classList.add('open');
+    const hasResume = saved.status === 'ok' && state.seq > 0 && state.phase !== 'completed';
+    modalBackdrop.innerHTML = `
+      <div class="modal-card" style="max-width:620px;">
+        <div class="modal-head"><h2>Hành trình của một đơn hàng — Logistics 3D</h2></div>
+        <div class="modal-body">
+          <p>Bạn vào vai <b>Nhân viên vận hành kho & hỗ trợ điều phối đơn hàng</b> tại Trung tâm phân phối Bình An.</p>
+          <div class="card-box" style="font-size:13px;color:#cbd5e1;">
+            <div><b>Điều khiển:</b> WASD / Phím mũi tên để đi · Nhấp vào màn hình để xoay góc nhìn · <b>E</b> để tương tác · <b>Tab</b> mở WMS · <b>Esc</b> mở Menu.</div>
+          </div>
+          <div class="card-box" style="font-size:12px;color:#94a3b8;">
+            Trải nghiệm mô phỏng giúp bạn tìm hiểu quy trình kho vận thực tế; không dùng để chấm điểm hay kết luận năng lực tuyệt đối.
+          </div>
+        </div>
+        <div class="modal-foot">
+          ${hasResume ? `<button class="btn btn-success" id="start-resume">Tiếp tục ca đang chơi (${state.phase})</button>` : ''}
+          <button class="btn btn-primary" id="start-new">${hasResume ? 'Bắt đầu ca mới' : 'Bắt đầu trải nghiệm →'}</button>
+        </div>
+      </div>
+    `;
+    modalBackdrop.querySelector('#start-resume')?.addEventListener('click', () => {
+      audio.unlock();
+      closeModal();
+    });
+    modalBackdrop.querySelector('#start-new')?.addEventListener('click', () => {
+      audio.unlock();
+      if (hasResume) {
+        clearLocalState();
+        state = createInitialGameState();
+        updateHud();
+      }
+      activeModal = 'pre';
+      renderPreSurveyModal(modalBackdrop, dispatch, closeModal);
+    });
+  };
+
+  const triggerInteract = (): void => {
+    if (!currentTarget || activeModal !== 'none') return;
+    audio.unlock();
+    if (currentTarget.interactKind === 'npc') {
+      openNpc(currentTarget.interactId);
+    } else if (currentTarget.interactKind === 'wms') {
+      openWms('overview');
+    } else if (currentTarget.interactKind === 'scan-sample') {
+      dispatch({ type: 'SCAN', targetId: currentTarget.interactId, sku: 'NB-01' });
+    } else if (currentTarget.interactKind === 'station') {
+      dispatch({ type: 'SCAN', targetId: currentTarget.interactId, locationId: currentTarget.locationId as any });
+      if (currentTarget.locationId === 'IN-01' || currentTarget.locationId === 'HOLD-01') {
+        openWms('receiving');
+      } else if (currentTarget.locationId === 'PACK-01') {
+        openWms('orders');
+      } else if (currentTarget.locationId === 'OUT-01') {
+        openWms('exception');
+      }
+    } else if (currentTarget.interactKind === 'shelf') {
+      dispatch({
+        type: 'SCAN',
+        targetId: currentTarget.interactId,
+        locationId: currentTarget.locationId as any,
+        sku: currentTarget.sku as any,
+      });
+      openWms(state.phase === 'putaway' ? 'receiving' : 'orders');
+    }
+  };
+
+  // Global keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (activeModal !== 'none' && activeModal !== 'start' && activeModal !== 'pre') {
+        closeModal();
+      } else if (activeModal === 'none') {
+        openPauseModal();
+      }
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (activeModal === 'none') openWms();
+      else if (activeModal === 'wms') closeModal();
+      return;
+    }
+    if ((e.key === 'e' || e.key === 'E') && activeModal === 'none') {
+      triggerInteract();
+    }
+  });
+
+  canvas.addEventListener('click', () => {
+    audio.unlock();
+    if (activeModal === 'none' && !isTouchDevice()) {
+      player.requestPointerLock();
+    }
+  });
+
+  document.getElementById('btn-wms')!.addEventListener('click', () => {
+    if (activeModal === 'none') openWms();
+  });
+  document.getElementById('btn-pause')!.addEventListener('click', () => {
+    if (activeModal === 'none') openPauseModal();
+  });
+  document.getElementById('btn-mute')!.addEventListener('click', (e) => {
+    audio.unlock();
+    const nextMuted = !audio.isMuted();
+    audio.setMuted(nextMuted);
+    (e.currentTarget as HTMLButtonElement).textContent = nextMuted ? '🔇 Đã tắt tiếng' : '🔊 Âm thanh';
+  });
+  document.getElementById('btn-hint')!.addEventListener('click', () => {
+    const m = getMissionDisplay(state);
+    const msg = m.hints[Math.min(2, hintLevel - 1)];
+    dispatch({ type: 'USE_HINT', phase: state.phase, level: hintLevel });
+    hintLevel = hintLevel >= 3 ? 1 : hintLevel + 1;
+    showToast(msg, 'info');
+  });
+  interactPrompt.addEventListener('click', triggerInteract);
+
+  // Mobile touch controls
+  if (isTouchDevice()) {
+    document.getElementById('mobile-controls')!.classList.add('enabled');
+    const joyZone = document.getElementById('joystick-zone')!;
+    const joyKnob = document.getElementById('joystick-knob')!;
+    let joyId: number | null = null;
+    let lookId: number | null = null;
+    let lastLook = { x: 0, y: 0 };
+
+    joyZone.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      joyId = t.identifier;
+    });
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === joyId) {
+          const rect = joyZone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width / 2 - 16;
+          const dx = Math.max(-maxR, Math.min(maxR, t.clientX - cx));
+          const dy = Math.max(-maxR, Math.min(maxR, t.clientY - cy));
+          joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+          player.setMobileMove(dx / maxR, dy / maxR);
+        }
+      }
+    });
+    const resetJoy = () => {
+      joyId = null;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+      player.setMobileMove(0, 0);
+    };
+    joyZone.addEventListener('touchend', resetJoy);
+    joyZone.addEventListener('touchcancel', resetJoy);
+
+    canvas.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      if (t.clientX > window.innerWidth * 0.35) {
+        lookId = t.identifier;
+        lastLook = { x: t.clientX, y: t.clientY };
+      }
+    });
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === lookId) {
+          player.rotateByDelta(t.clientX - lastLook.x, t.clientY - lastLook.y);
+          lastLook = { x: t.clientX, y: t.clientY };
+        }
+      }
+    });
+    document.getElementById('mobile-interact-btn')!.addEventListener('click', triggerInteract);
+    document.getElementById('mobile-wms-btn')!.addEventListener('click', () => openWms());
+  }
+
+  updateHud();
+  openStartModal();
+
+  engine.runRenderLoop(() => {
+    if (activeModal === 'none') {
+      currentTarget = raycastInteractable(scene);
+      if (currentTarget) {
+        interactLabel.textContent = currentTarget.interactLabel;
+        interactPrompt.classList.add('visible');
+      } else {
+        interactPrompt.classList.remove('visible');
+      }
+    } else {
+      interactPrompt.classList.remove('visible');
+    }
+    scene.render();
+  });
+
+  window.addEventListener('resize', () => engine.resize());
+  window.addEventListener('beforeunload', () => {
+    player.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+}
+
+void bootstrap();

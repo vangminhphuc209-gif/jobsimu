@@ -8,6 +8,7 @@ config.php
 *.sql.bak
 *.dump
 *.sqlite
+database/backups/
 
 # Logs & Traces
 *.log
@@ -28,6 +29,8 @@ vendor/
 node_modules/
 game/node_modules/
 game/dist/
+game-logistics/node_modules/
+game-logistics/dist/
 dist/
 public_html/node_modules/
 public_html/dist/

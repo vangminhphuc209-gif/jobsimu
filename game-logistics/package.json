@@ -1,0 +1,28 @@
+{
+  "name": "jobsimu-logistics-3d",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "assets:extract": "node scripts/extract-assets.mjs",
+    "assets:validate": "node scripts/validate-assets.mjs"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^7.54.3",
+    "@babylonjs/gui": "^7.54.3",
+    "@babylonjs/loaders": "^7.54.3",
+    "lucide": "^0.475.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  }
+}

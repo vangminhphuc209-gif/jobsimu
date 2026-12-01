@@ -1,8 +1,28 @@
 <?php
 declare(strict_types=1);
 
+// PHP 7.4 compatibility polyfills
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || $needle === substr($haystack, -strlen($needle));
+    }
+}
+
 require_once __DIR__ . '/four-hubs-data.php';
 require_once __DIR__ . '/four-hubs-ai.php';
+require_once __DIR__ . '/recommendations.php';
+require_once __DIR__ . '/schools.php';
+require_once __DIR__ . '/journey-flags.php';
 
 function db(): PDO { global $pdo; return $pdo; }
 function run_migrations(): void {
@@ -116,7 +136,10 @@ function user(): ?array {
     static $cached = false;
     if ($cached !== false) return $cached;
     if (empty($_SESSION['user_id'])) return $cached = null;
-    $stmt = db()->prepare("SELECT id, name, email, role, grade, school, avatar_color, status FROM users WHERE id=? AND status='active'");
+    $cols = schools_users_has_school_id()
+        ? 'id, name, email, role, grade, school, school_id, avatar_color, status'
+        : 'id, name, email, role, grade, school, avatar_color, status';
+    $stmt = db()->prepare("SELECT {$cols} FROM users WHERE id=? AND status='active'");
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
     if (!$user) {
@@ -127,7 +150,7 @@ function user(): ?array {
         }
         return $cached = null;
     }
-    return $cached = $user;
+    return $cached = schools_enrich_user($user);
 }
 function require_login(): void { if (!user()) { flash('warning', 'Vui lòng đăng nhập để tiếp tục.'); redirect('index.php?page=login'); } }
 function require_admin(): void { require_login(); if ((user()['role'] ?? '') !== 'admin') { http_response_code(403); exit('Bạn không có quyền truy cập.'); } }
@@ -140,6 +163,9 @@ function riasec_labels(): array {
     return ['R'=>'Kỹ thuật','I'=>'Nghiên cứu','A'=>'Nghệ thuật','S'=>'Xã hội','E'=>'Quản lý','C'=>'Nghiệp vụ'];
 }
 function riasec_colors(): array { return ['R'=>'#5B7CFA','I'=>'#8B5CF6','A'=>'#EC4899','S'=>'#12B981','E'=>'#F59E0B','C'=>'#0EA5E9']; }
+function school_options(): array {
+    return schools_list_signup_names();
+}
 function simulation_skill_labels(): array { return ['analysis'=>'Phân tích','creativity'=>'Sáng tạo','empathy'=>'Thấu cảm','decision'=>'Ra quyết định','precision'=>'Chính xác']; }
 function realistic_sacrifice_labels(): array {
     return [
@@ -205,6 +231,29 @@ function calculate_simulation_result(array $game, array $decisions, array $missi
         'skills' => $skills,
         'decisions' => !empty($missionKeys) ? ['keys' => array_values($missionKeys), 'choices' => $chosen] : $chosen
     ];
+}
+
+function simulation_3d_available(?string $distIndexPath = null): bool {
+    $path = $distIndexPath ?? (ROOT_PATH . '/game/dist/index.html');
+    return is_file($path);
+}
+
+function simulation_logistics_3d_available(?string $distIndexPath = null): bool {
+    $path = $distIndexPath ?? (ROOT_PATH . '/game-logistics/dist/index.html');
+    return is_file($path);
+}
+
+function simulation_mission_type_labels(): array {
+    return [
+        'single_choice' => '💬 Tình huống xử lý',
+        'trade_off' => '⚖️ Bài toán đánh đổi',
+        'priority_order' => '📋 Sắp xếp quy trình',
+    ];
+}
+
+function simulation_mission_type_label(string $type): string {
+    $labels = simulation_mission_type_labels();
+    return $labels[$type] ?? '💬 Tình huống xử lý';
 }
 
 function select_simulation_missions(array $game): array {
@@ -412,15 +461,15 @@ function score_assessment_scientific(array $answers, array $questions, array $ef
             ];
         } elseif ($intScore < 58 && $effScore >= 58) {
             $scctQuadrants[$type] = [
-                'quadrant' => 'passive_skill',
-                'label' => 'Vùng Kỹ năng Thụ động (Burnout Risk)',
-                'desc' => 'Bạn tự tin làm được nhưng ít hứng thú; nếu chọn làm nghề chính lâu dài cần chú ý nguy cơ nhàm chán.'
+                'quadrant' => 'available_skill',
+                'label' => 'Vùng Kỹ năng Khả dụng (Ít Ưu tiên)',
+                'desc' => 'Bạn tự tin vào năng lực thực hiện nhưng hiện ít hứng thú; có thể dùng làm kỹ năng bổ trợ thay vì định hướng nghề nghiệp chính.'
             ];
         } else {
             $scctQuadrants[$type] = [
                 'quadrant' => 'low_priority',
-                'label' => 'Vùng Không Ưu tiên',
-                'desc' => 'Chưa phải nhóm sở thích hay thế mạnh ưu tiên ở thời điểm hiện tại.'
+                'label' => 'Vùng Chưa Ưu tiên',
+                'desc' => 'Chưa phải nhóm sở thích hay thế mạnh ưu tiên ở thời điểm hiện tại; có thể quay lại tìm hiểu khi có nhu cầu.'
             ];
         }
     }
@@ -567,7 +616,7 @@ function career_constraint_fit(array $career, array $answers, array $efficacySco
     $adjustment = 0;
     $notes = [];
     $provided = array_filter($answers, fn($value) => is_array($value) ? !empty($value) : !in_array($value, ['unknown','any','skip',''], true));
-    if (!$profile || !$provided) {
+    if (!$profile || (!$provided && empty($efficacyScores) && empty($big5Scores))) {
         return ['label'=>'Chưa đối chiếu điều kiện','class'=>'neutral','notes'=>[],'adjustment'=>0,'group'=>$profile['group'] ?? ''];
     }
     if (isset($answers['budget']) && isset($profile['cost']) && $answers['budget'] !== 'unknown' && ($answers['scholarship'] ?? '') !== 'yes' && (int)$answers['budget'] < (int)$profile['cost']) {
@@ -605,6 +654,39 @@ function career_constraint_fit(array $career, array $answers, array $efficacySco
         if (in_array($sacKey, $avoidSacrifices, true)) {
             $adjustment -= 6;
             $notes[] = 'Cảnh báo đánh đổi thực tế: Nghề này thường xuyên đòi hỏi [' . ($sacrificeLabels[$sacKey] ?? $sacKey) . '] mà bạn đang muốn tránh.';
+        }
+    }
+
+    // SCCT Self-Efficacy cross-reference: warning when primary RIASEC domain self-efficacy < 45%
+    if (!empty($efficacyScores)) {
+        $weights = is_array($career['riasec_weights'] ?? null)
+            ? $career['riasec_weights']
+            : (json_decode($career['riasec_weights'] ?? '{}', true) ?: []);
+        if (!empty($weights)) {
+            arsort($weights);
+            $primaryType = array_key_first($weights);
+            if ($primaryType && isset($efficacyScores[$primaryType]) && (int)$efficacyScores[$primaryType] < 45) {
+                $adjustment -= 3;
+                $notes[] = 'Cảnh báo tự hiệu quả (SCCT): Mức độ tự tin ở nhóm kỹ năng cốt lõi (' . $primaryType . ') của nghề hiện còn thấp (' . (int)$efficacyScores[$primaryType] . '%); nên rèn luyện qua các bước thực hành nhỏ.';
+            }
+        }
+    }
+
+    // Big Five trait profile cross-reference:
+    // Warning when Emotional Stability N < 40 for careers with emotional_labor_crisis or strict_physical_discipline
+    // Warning when Conscientiousness C < 40 for careers with debugging_detail_grind or high_academic_duration
+    if (!empty($big5Scores)) {
+        if (isset($big5Scores['N']) && (int)$big5Scores['N'] < 40) {
+            if (in_array('emotional_labor_crisis', $jobSacrifices, true) || in_array('strict_physical_discipline', $jobSacrifices, true)) {
+                $adjustment -= 3;
+                $notes[] = 'Cảnh báo tính cách (Big Five): Điểm Ổn định cảm xúc (N=' . (int)$big5Scores['N'] . '%) dưới 40 trong khi nghề có áp lực cảm xúc hoặc kỷ luật khắt khe; cần chú ý chuẩn bị tâm lý và rèn luyện kỹ năng điều hòa căng thẳng.';
+            }
+        }
+        if (isset($big5Scores['C']) && (int)$big5Scores['C'] < 40) {
+            if (in_array('debugging_detail_grind', $jobSacrifices, true) || in_array('high_academic_duration', $jobSacrifices, true)) {
+                $adjustment -= 3;
+                $notes[] = 'Cảnh báo tính cách (Big Five): Điểm Tận tâm (C=' . (int)$big5Scores['C'] . '%) dưới 40 trong khi nghề đòi hỏi tính tỉ mỉ cao hoặc đào tạo dài năm; nên xây dựng thói quen làm việc theo danh mục kiểm tra (checklist).';
+            }
         }
     }
 
@@ -694,11 +776,83 @@ function calculate_self_insight_discrepancy(int $userId): array {
         }
     }
 
+    // SOKA 360° Mirror Discrepancy Engine (v3.0.0)
+    $sokaResponses = [];
+    try {
+        $sokaStmt = db()->prepare('SELECT * FROM soka_mirror_responses WHERE user_id=? ORDER BY submitted_at DESC');
+        $sokaStmt->execute([$userId]);
+        $sokaResponses = $sokaStmt->fetchAll() ?: [];
+    } catch (Throwable $e) {}
+
+    $sokaCount = count($sokaResponses);
+    $peerAverages = [];
+    if ($sokaCount > 0) {
+        $dimSums = ['C' => 0.0, 'E' => 0.0, 'A' => 0.0, 'N' => 0.0, 'O' => 0.0, 'analysis' => 0.0];
+        $dimCounts = ['C' => 0, 'E' => 0, 'A' => 0, 'N' => 0, 'O' => 0, 'analysis' => 0];
+
+        foreach ($sokaResponses as $resp) {
+            $ratings = json_decode($resp['ratings_json'] ?? '{}', true) ?: [];
+            foreach ($dimSums as $k => $val) {
+                if (isset($ratings[$k]) && is_numeric($ratings[$k])) {
+                    $raw = max(1, min(5, (float)$ratings[$k]));
+                    // Normalize 1..5 scale to 0..100
+                    $norm = ($raw - 1.0) / 4.0 * 100.0;
+                    $dimSums[$k] += $norm;
+                    $dimCounts[$k]++;
+                }
+            }
+        }
+
+        $sokaLabels = [
+            'C' => 'Tính cẩn trọng & đúng hẹn (Conscientiousness)',
+            'E' => 'Giao tiếp & tương tác nhóm (Extraversion)',
+            'A' => 'Lắng nghe & hỗ trợ bạn bè (Agreeableness)',
+            'N' => 'Bình tĩnh trước áp lực (Emotional Stability)',
+            'O' => 'Góc nhìn sáng tạo & đổi mới (Openness)',
+            'analysis' => 'Tư duy phân tích có căn cứ (Analytical Thinking)',
+        ];
+
+        // Self-scores mapped to the 6 dimensions
+        $selfScores = [
+            'C' => (int)($big5['C'] ?? ($scores['C'] ?? 50)),
+            'E' => (int)($big5['E'] ?? ($scores['E'] ?? 50)),
+            'A' => (int)($big5['A'] ?? ($scores['S'] ?? 50)),
+            'N' => (int)($big5['N'] ?? 50),
+            'O' => (int)($big5['O'] ?? ($scores['A'] ?? 50)),
+            'analysis' => (int)($efficacy['I'] ?? ($scores['I'] ?? 50)),
+        ];
+
+        foreach ($dimSums as $dim => $sum) {
+            if ($dimCounts[$dim] > 0) {
+                $peerAvg = round($sum / $dimCounts[$dim]);
+                $peerAverages[$dim] = (int)$peerAvg;
+                $selfScore = $selfScores[$dim];
+                $diff = $selfScore - $peerAvg;
+
+                if ($diff >= 25) {
+                    $findings[] = [
+                        'type' => 'soka_peer_blind_spot',
+                        'title' => 'Điểm mù 360° (SOKA Blind Spot): ' . ($sokaLabels[$dim] ?? $dim),
+                        'detail' => 'Bạn tự đánh giá mình khá cao (' . $selfScore . '%), nhưng người quan sát xung quanh (trung bình ' . $sokaCount . ' phản hồi) chỉ chấm ' . (int)$peerAvg . '%. Có thể bạn ít bộc lộ hành vi này ra ngoài hơn bạn nghĩ.'
+                    ];
+                } elseif ($diff <= -25) {
+                    $findings[] = [
+                        'type' => 'soka_peer_hidden_strength',
+                        'title' => 'Tiềm năng Ẩn 360° (Hidden Strength): ' . ($sokaLabels[$dim] ?? $dim),
+                        'detail' => 'Người khác nhận thấy đây là điểm mạnh nổi bật của bạn (' . (int)$peerAvg . '% qua ' . $sokaCount . ' phản hồi), dù bạn tự đánh giá khiêm tốn (' . $selfScore . '%). Hãy tự tin phát huy thế mạnh này!'
+                    ];
+                }
+            }
+        }
+    }
+
     return [
         'findings' => $findings,
         'has_big5' => !empty($big5),
         'has_caas' => !empty($caas),
         'simulation_count' => count($activities),
+        'soka_response_count' => $sokaCount,
+        'soka_peer_averages' => $peerAverages,
     ];
 }
 
@@ -792,6 +946,8 @@ function ai_advice(array $scores, array $matches, array $student): array {
 }
 
 function generate_assessment_ai(int $assessmentId, int $userId): array {
+    recommendations_refresh_current($userId);
+    $profileToken = recommendations_ai_token($userId, $assessmentId);
     $s=db()->prepare('SELECT a.*,u.name,u.grade,u.school FROM assessments a JOIN users u ON u.id=a.user_id WHERE a.id=? AND a.user_id=?');$s->execute([$assessmentId,$userId]);$assessment=$s->fetch();
     if(!$assessment) throw new RuntimeException('Không tìm thấy kết quả đánh giá.');
     $assessment['constraint_answers'] = json_decode($assessment['constraint_answers'] ?? '{}', true) ?: [];
@@ -816,28 +972,242 @@ function generate_assessment_ai(int $assessmentId, int $userId): array {
     $assessment['sim_telemetry'] = $simStmt->fetchAll();
     $assessment['multi_source_context'] = four_hub_ai_context($userId);
 
+    $psych = four_hub_latest_psychometrics($userId);
+    $validBig5 = (($psych['big5']['validity_flag'] ?? '') === 'valid') ? ($psych['big5']['scores'] ?? []) : [];
+
     $scores=json_decode($assessment['scores'],true)?:[];
     $s=db()->prepare('SELECT c.*,m.match_percent,m.rank_order FROM assessment_matches m JOIN careers c ON c.id=m.career_id WHERE m.assessment_id=? ORDER BY m.rank_order');
     $s->execute([$assessmentId]);
     $matches=$s->fetchAll();
     foreach($matches as &$match) {
-        $match['constraint_fit']=career_constraint_fit($match,$assessment['constraint_answers'],$assessment['efficacy_scores']);
+        $match['constraint_fit']=career_constraint_fit($match, $assessment['constraint_answers'], $assessment['efficacy_scores'], $validBig5);
     }
     unset($match);
     $result=ai_advice($scores,$matches,$assessment);
-    $s=db()->prepare('UPDATE assessments SET ai_advice=?,ai_status=?,ai_model=?,ai_error=?,discrepancy_report=?,ai_generated_at=CURRENT_TIMESTAMP WHERE id=?');
-    $s->execute([
-        json_encode($result['advice'],JSON_UNESCAPED_UNICODE),
-        $result['status'],
-        $result['model'],
-        $result['error'],
-        json_encode($assessment['discrepancy_report'],JSON_UNESCAPED_UNICODE),
-        $assessmentId
-    ]);
-    $s=db()->prepare('INSERT INTO ai_logs(assessment_id,user_id,model,status,latency_ms,http_status,error_message) VALUES(?,?,?,?,?,?,?)');
-    $s->execute([$assessmentId,$userId,$result['model'],$result['status'],$result['latency_ms'],$result['http_status'],$result['error']]);
+    $published = recommendations_publish_ai($userId, $assessmentId, $profileToken, function () use ($result, $assessment, $assessmentId, $userId): void {
+        $s=db()->prepare('UPDATE assessments SET ai_advice=?,ai_status=?,ai_model=?,ai_error=?,discrepancy_report=?,ai_generated_at=CURRENT_TIMESTAMP WHERE id=?');
+        $s->execute([
+            json_encode($result['advice'],JSON_UNESCAPED_UNICODE),
+            $result['status'],
+            $result['model'],
+            $result['error'],
+            json_encode($assessment['discrepancy_report'],JSON_UNESCAPED_UNICODE),
+            $assessmentId
+        ]);
+        $s=db()->prepare('INSERT INTO ai_logs(assessment_id,user_id,model,status,latency_ms,http_status,error_message) VALUES(?,?,?,?,?,?,?)');
+        $s->execute([$assessmentId,$userId,$result['model'],$result['status'],$result['latency_ms'],$result['http_status'],$result['error']]);
+    });
+    if (!$published) {
+        return ['status'=>'failed', 'error'=>'Hồ sơ đã thay đổi trong lúc tạo tư vấn. Vui lòng thử lại.', 'advice'=>[]];
+    }
     return $result;
 }
 function audit(string $action, string $entity = '', ?int $entityId = null): void {
     try { $stmt=db()->prepare('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,ip_address) VALUES(?,?,?,?,?)'); $stmt->execute([user()['id']??null,$action,$entity,$entityId,$_SERVER['REMOTE_ADDR']??'']); } catch(Throwable $ignored) {}
+}
+
+/**
+ * Resolve holistic journey state for a student based on real activity data.
+ * Safe across both MySQL and SQLite.
+ *
+ * @param int $userId
+ * @return array
+ */
+function journey_user_state(int $userId): array {
+    if ($userId <= 0) {
+        return [
+            'has_holland' => false,
+            'latest_holland' => null,
+            'favorite_count' => 0,
+            'sim_count' => 0,
+            'has_roadmap' => false,
+            'milestone_count' => 0,
+            'unreflected_sim_count' => 0,
+            'state_code' => 'anonymous',
+        ];
+    }
+
+    try {
+        // 1. Check latest Holland assessment
+        $stmt = db()->prepare('SELECT id, result_code, completed_at FROM assessments WHERE user_id=? ORDER BY completed_at DESC LIMIT 1');
+        $stmt->execute([$userId]);
+        $latestHolland = $stmt->fetch() ?: null;
+        $hasHolland = !empty($latestHolland);
+
+        // 2. Check saved favorite careers
+        $favStmt = db()->prepare('SELECT COUNT(*) FROM favorites WHERE user_id=?');
+        $favStmt->execute([$userId]);
+        $favCount = (int)$favStmt->fetchColumn();
+
+        // 3. Check simulation attempts
+        $simStmt = db()->prepare('SELECT COUNT(*) FROM simulation_attempts WHERE user_id=?');
+        $simStmt->execute([$userId]);
+        $simCount = (int)$simStmt->fetchColumn();
+
+        // 4. Check unreflected simulations
+        $unrefStmt = db()->prepare("SELECT COUNT(*) FROM simulation_attempts WHERE user_id=? AND (reflection_note IS NULL OR TRIM(reflection_note)='')");
+        $unrefStmt->execute([$userId]);
+        $unrefCount = (int)$unrefStmt->fetchColumn();
+
+        // 5. Check user roadmap & milestones
+        $rmStmt = db()->prepare('SELECT id FROM user_roadmaps WHERE user_id=? LIMIT 1');
+        $rmStmt->execute([$userId]);
+        $rm = $rmStmt->fetch();
+        $hasRoadmap = !empty($rm);
+
+        $msCount = 0;
+        if ($hasRoadmap) {
+            $msStmt = db()->prepare('SELECT COUNT(*) FROM user_roadmap_milestones WHERE user_id=?');
+            $msStmt->execute([$userId]);
+            $msCount = (int)$msStmt->fetchColumn();
+        }
+
+        // 6. Determine canonical state code
+        if (!$hasHolland) {
+            $stateCode = 'not_started';
+        } elseif ($favCount === 0) {
+            $stateCode = 'profile_ready';
+        } elseif ($simCount === 0) {
+            $stateCode = 'career_saved';
+        } elseif (!$hasRoadmap || $msCount === 0) {
+            $stateCode = 'simulated';
+        } else {
+            $stateCode = 'planning';
+        }
+
+        return [
+            'has_holland' => $hasHolland,
+            'latest_holland' => $latestHolland,
+            'favorite_count' => $favCount,
+            'sim_count' => $simCount,
+            'has_roadmap' => $hasRoadmap,
+            'milestone_count' => $msCount,
+            'unreflected_sim_count' => $unrefCount,
+            'state_code' => $stateCode,
+        ];
+    } catch (Throwable $e) {
+        return [
+            'has_holland' => false,
+            'latest_holland' => null,
+            'favorite_count' => 0,
+            'sim_count' => 0,
+            'has_roadmap' => false,
+            'milestone_count' => 0,
+            'unreflected_sim_count' => 0,
+            'state_code' => 'not_started',
+        ];
+    }
+}
+
+/**
+ * Unified Next Action Resolver for Student Journey.
+ * Consistently used across Dashboard, Chatbot, and Result pages.
+ *
+ * @param int $userId
+ * @return array
+ */
+function journey_resolve_next_step(int $userId): array {
+    $state = journey_user_state($userId);
+
+    // 1. If no Holland assessment yet
+    if (!$state['has_holland']) {
+        return [
+            'action_key' => 'take_holland',
+            'action_title' => 'Khảo sát sở thích nghề nghiệp (Holland RIASEC)',
+            'reason' => 'Khám phá 6 nhóm sở thích và nhận danh sách ngành nghề tương đồng ban đầu.',
+            'estimated_minutes' => 7,
+            'route' => 'index.php?page=assessment',
+            'cta_label' => 'Bắt đầu khảo sát ngay →',
+            'is_completed' => false,
+            'stage' => 'self_discovery',
+            'can_skip' => false,
+        ];
+    }
+
+    // 2. If Holland is done, but no careers saved to favorites
+    if ($state['favorite_count'] === 0) {
+        $lastAssId = (int)($state['latest_holland']['id'] ?? 0);
+        $route = $lastAssId > 0 ? "index.php?page=result&id={$lastAssId}" : 'index.php?page=careers';
+        return [
+            'action_key' => 'save_favorite_career',
+            'action_title' => 'Lưu ít nhất 1–2 nghề bạn quan tâm',
+            'reason' => 'Từ kết quả trắc nghiệm mã ' . ($state['latest_holland']['result_code'] ?? '') . ', hãy đánh dấu các nghề bạn muốn tìm hiểu sâu.',
+            'estimated_minutes' => 5,
+            'route' => $route,
+            'cta_label' => 'Xem gợi ý nghề & Lưu lựa chọn →',
+            'is_completed' => false,
+            'stage' => 'career_exploration',
+            'can_skip' => true,
+        ];
+    }
+
+    // 3. If favorites saved, but no simulations tried yet
+    if ($state['sim_count'] === 0) {
+        return [
+            'action_key' => 'try_simulation',
+            'action_title' => 'Trải nghiệm tình huống nghề thực tế',
+            'reason' => 'Thử thách giải quyết các xung đột thực tế của nghề để tự đối chiếu cảm nhận trước khi quyết định.',
+            'estimated_minutes' => 6,
+            'route' => 'index.php?page=simulations',
+            'cta_label' => 'Vào phòng mô phỏng nghề →',
+            'is_completed' => false,
+            'stage' => 'simulation_trial',
+            'can_skip' => true,
+        ];
+    }
+
+    // 4. If simulations tried, but no roadmap or no tasks for current month
+    if ($state['milestone_count'] === 0) {
+        return [
+            'action_key' => 'setup_roadmap',
+            'action_title' => 'Xây dựng Kế hoạch hành động năm học',
+            'reason' => 'Tổng hợp sở thích và trải nghiệm thành các mốc rèn luyện, tìm hiểu ngành học và chuẩn bị hồ sơ tuyển sinh.',
+            'estimated_minutes' => 5,
+            'route' => 'index.php?page=ai-roadmap',
+            'cta_label' => 'Mở Kế hoạch hành động →',
+            'is_completed' => false,
+            'stage' => 'action_planning',
+            'can_skip' => false,
+        ];
+    }
+
+    // 5. Active monthly planning
+    return [
+        'action_key' => 'execute_monthly_task',
+        'action_title' => 'Thực hiện công việc trọng tâm trong tháng',
+        'reason' => 'Bạn đang có ' . $state['milestone_count'] . ' công việc trong kế hoạch. Hãy kiểm tra các mốc ưu tiên của tháng này.',
+        'estimated_minutes' => 15,
+        'route' => 'index.php?page=ai-roadmap',
+        'cta_label' => 'Xem công việc tháng này →',
+        'is_completed' => false,
+        'stage' => 'action_execution',
+        'can_skip' => true,
+    ];
+}
+
+if (!function_exists('journey_strip_accents')) {
+    function journey_strip_accents(string $str): string
+    {
+        $str = mb_strtolower(trim($str), 'UTF-8');
+        $map = [
+            'à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a','ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a',
+            'è'=>'e','é'=>'e','ẹ'=>'e','ẻ'=>'e','ẽ'=>'e','ê'=>'e','ề'=>'e','ế'=>'e','ệ'=>'e','ể'=>'e','ễ'=>'e',
+            'ì'=>'i','í'=>'i','ị'=>'i','ỉ'=>'i','ĩ'=>'i',
+            'ò'=>'o','ó'=>'o','ọ'=>'o','ỏ'=>'o','õ'=>'o','ô'=>'o','ồ'=>'o','ố'=>'o','ộ'=>'o','ổ'=>'o','ỗ'=>'o','ơ'=>'o','ờ'=>'o','ớ'=>'o','ợ'=>'o','ở'=>'o','ỡ'=>'o',
+            'ù'=>'u','ú'=>'u','ụ'=>'u','ủ'=>'u','ũ'=>'u','ư'=>'u','ừ'=>'u','ứ'=>'u','ự'=>'u','ử'=>'u','ữ'=>'u',
+            'ỳ'=>'y','ý'=>'y','ỵ'=>'y','ỷ'=>'y','ỹ'=>'y',
+            'đ'=>'d',
+        ];
+        return strtr($str, $map);
+    }
+}
+
+if (!function_exists('journey_uuid4')) {
+    function journey_uuid4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
 }

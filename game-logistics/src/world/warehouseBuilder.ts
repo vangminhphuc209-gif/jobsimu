@@ -1,0 +1,375 @@
+import {
+  Color3,
+  DynamicTexture,
+  HemisphericLight,
+  DirectionalLight,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  SceneLoader,
+  StandardMaterial,
+  Vector3,
+  AbstractMesh,
+  TransformNode,
+} from '@babylonjs/core';
+import '@babylonjs/loaders/glTF';
+import {
+  InteractableMetadata,
+  WAREHOUSE_DEPTH,
+  WAREHOUSE_HEIGHT,
+  WAREHOUSE_WIDTH,
+  ZONES,
+} from './layoutData';
+
+export interface BuiltWorld {
+  interactables: AbstractMesh[];
+  npcRoots: Map<string, TransformNode>;
+  dispose: () => void;
+}
+
+function makeMat(scene: Scene, name: string, color: Color3, emissive?: Color3): StandardMaterial {
+  const mat = new StandardMaterial(name, scene);
+  mat.diffuseColor = color;
+  mat.specularColor = new Color3(0.08, 0.08, 0.08);
+  if (emissive) mat.emissiveColor = emissive;
+  return mat;
+}
+
+function makeSignMesh(
+  scene: Scene,
+  name: string,
+  text: string,
+  w: number,
+  h: number,
+  bg = '#0f172a',
+  fg = '#38bdf8'
+): Mesh {
+  const plane = MeshBuilder.CreatePlane(name, { width: w, height: h }, scene);
+  const tex = new DynamicTexture(`${name}-tex`, { width: 512, height: 128 }, scene, true);
+  const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 504, 120);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 64);
+  tex.update();
+
+  const mat = new StandardMaterial(`${name}-mat`, scene);
+  mat.diffuseTexture = tex;
+  mat.emissiveTexture = tex;
+  mat.backFaceCulling = false;
+  plane.material = mat;
+  plane.isPickable = false;
+  return plane;
+}
+
+function tagInteractable(mesh: AbstractMesh, meta: InteractableMetadata): void {
+  mesh.isPickable = true;
+  mesh.metadata = meta;
+}
+
+async function placeGlb(
+  scene: Scene,
+  file: string,
+  pos: Vector3,
+  rotY = 0,
+  scale = 1,
+  meta?: InteractableMetadata,
+  withCollider = false
+): Promise<TransformNode> {
+  const root = new TransformNode(`glb-${file}-${pos.x}-${pos.z}`, scene);
+  root.position = pos;
+  root.rotation.y = rotY;
+  root.scaling = new Vector3(scale, scale, scale);
+
+  try {
+    const res = await SceneLoader.ImportMeshAsync('', './assets/models/', file, scene);
+    let min = new Vector3(Infinity, Infinity, Infinity);
+    let max = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const m of res.meshes) {
+      if (m === res.meshes[0]) {
+        m.parent = root;
+      }
+      m.isPickable = !!meta;
+      if (meta) m.metadata = meta;
+      m.computeWorldMatrix(true);
+      const bi = m.getBoundingInfo();
+      if (bi && m.getTotalVertices() > 0) {
+        min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
+        max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
+      }
+    }
+    if (res.animationGroups.length > 0) {
+      res.animationGroups[0].start(true);
+    }
+    if (withCollider && Number.isFinite(min.x)) {
+      const size = max.subtract(min);
+      const col = MeshBuilder.CreateBox(`col-${file}-${pos.x}`, {
+        width: Math.max(0.5, size.x),
+        height: Math.max(0.5, size.y),
+        depth: Math.max(0.5, size.z),
+      }, scene);
+      col.position = min.add(max).scale(0.5);
+      col.isVisible = false;
+      col.checkCollisions = true;
+      if (meta) tagInteractable(col, meta);
+    }
+  } catch (err) {
+    console.warn(`Failed to load GLB ${file}:`, err);
+  }
+  return root;
+}
+
+function createRack(
+  scene: Scene,
+  id: string,
+  x: number,
+  z: number,
+  boxColor: Color3,
+  sku: string,
+  interactables: AbstractMesh[]
+): void {
+  const frameMat = makeMat(scene, `rackFrame-${id}`, new Color3(0.18, 0.25, 0.35));
+  const plankMat = makeMat(scene, `rackPlank-${id}`, new Color3(0.85, 0.58, 0.14));
+  const boxMat = makeMat(scene, `rackBox-${id}`, boxColor);
+
+  const w = 3.2;
+  const d = 1.2;
+  const h = 2.6;
+
+  // Invisible collider for the whole rack
+  const collider = MeshBuilder.CreateBox(`rack-col-${id}`, { width: w + 0.1, height: h, depth: d + 0.1 }, scene);
+  collider.position = new Vector3(x, h / 2, z);
+  collider.isVisible = false;
+  collider.checkCollisions = true;
+  const meta: InteractableMetadata = {
+    interactId: id,
+    interactLabel: `Kệ ${id} (${sku})`,
+    interactKind: 'shelf',
+    locationId: id,
+    sku,
+  };
+  tagInteractable(collider, meta);
+  interactables.push(collider);
+
+  // 4 uprights
+  for (const dx of [-w / 2 + 0.08, w / 2 - 0.08]) {
+    for (const dz of [-d / 2 + 0.08, d / 2 - 0.08]) {
+      const post = MeshBuilder.CreateBox(`${id}-post-${dx}-${dz}`, { width: 0.1, height: h, depth: 0.1 }, scene);
+      post.position = new Vector3(x + dx, h / 2, z + dz);
+      post.material = frameMat;
+      post.isPickable = false;
+    }
+  }
+  // 3 shelves + sample boxes
+  for (const sy of [0.35, 1.3, 2.2]) {
+    const plank = MeshBuilder.CreateBox(`${id}-plank-${sy}`, { width: w, height: 0.08, depth: d }, scene);
+    plank.position = new Vector3(x, sy, z);
+    plank.material = plankMat;
+    plank.isPickable = false;
+
+    if (sy < 2.0) {
+      for (const bx of [-0.9, 0, 0.9]) {
+        const b = MeshBuilder.CreateBox(`${id}-box-${sy}-${bx}`, { width: 0.65, height: 0.5, depth: 0.65 }, scene);
+        b.position = new Vector3(x + bx, sy + 0.29, z);
+        b.material = boxMat;
+        tagInteractable(b, meta);
+        interactables.push(b);
+      }
+    }
+  }
+
+  const sign = makeSignMesh(scene, `sign-${id}`, `KỆ ${id} · ${sku}`, 1.8, 0.45, '#0f172a', '#facc15');
+  sign.position = new Vector3(x, 2.75, z - d / 2 - 0.02);
+}
+
+export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Promise<BuiltWorld> {
+  const interactables: AbstractMesh[] = [];
+  const npcRoots = new Map<string, TransformNode>();
+
+  const hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.95;
+  hemi.groundColor = new Color3(0.25, 0.28, 0.34);
+
+  const dir = new DirectionalLight('sun', new Vector3(-0.5, -1, -0.4), scene);
+  dir.position = new Vector3(20, 15, 15);
+  dir.intensity = lowQuality ? 0.45 : 0.7;
+
+  // Main floor with zone colors
+  for (const z of ZONES) {
+    const tile = MeshBuilder.CreateBox(`floor-${z.id}`, { width: z.w, height: 0.1, depth: z.d }, scene);
+    tile.position = new Vector3(z.x + z.w / 2, -0.05, z.z + z.d / 2);
+    tile.material = makeMat(scene, `floorMat-${z.id}`, new Color3(...z.floorColor));
+    tile.checkCollisions = true;
+    tile.isPickable = false;
+
+    const sign = makeSignMesh(scene, `zone-sign-${z.id}`, z.label, 4.2, 0.85);
+    sign.position = new Vector3(z.x + z.w / 2, 3.8, z.z + 0.25);
+  }
+
+  // Yellow safety aisle lines
+  const yellowMat = makeMat(scene, 'yellowLine', new Color3(0.95, 0.78, 0.12), new Color3(0.12, 0.1, 0));
+  const lineH = MeshBuilder.CreateBox('aisle-h', { width: 28, height: 0.02, depth: 0.14 }, scene);
+  lineH.position = new Vector3(15, 0.01, 6);
+  lineH.material = yellowMat;
+  lineH.isPickable = false;
+
+  const lineH2 = MeshBuilder.CreateBox('aisle-h2', { width: 28, height: 0.02, depth: 0.14 }, scene);
+  lineH2.position = new Vector3(15, 0.01, 16);
+  lineH2.material = yellowMat;
+  lineH2.isPickable = false;
+
+  // Perimeter walls
+  const wallMat = makeMat(scene, 'wallMat', new Color3(0.76, 0.8, 0.85));
+  const walls: [string, number, number, number, number, number][] = [
+    ['wall-n', WAREHOUSE_WIDTH / 2, WAREHOUSE_HEIGHT / 2, 0, WAREHOUSE_WIDTH, 0.3],
+    ['wall-s', WAREHOUSE_WIDTH / 2, WAREHOUSE_HEIGHT / 2, WAREHOUSE_DEPTH, WAREHOUSE_WIDTH, 0.3],
+    ['wall-w', 0, WAREHOUSE_HEIGHT / 2, WAREHOUSE_DEPTH / 2, 0.3, WAREHOUSE_DEPTH],
+    ['wall-e', WAREHOUSE_WIDTH, WAREHOUSE_HEIGHT / 2, WAREHOUSE_DEPTH / 2, 0.3, WAREHOUSE_DEPTH],
+    // Partial partition between Office A and Receiving B (leaves wide 3m doorway)
+    ['part-ab', 9, WAREHOUSE_HEIGHT / 2, 1.5, 0.2, 3],
+  ];
+  for (const [name, x, y, z, w, d] of walls) {
+    const wall = MeshBuilder.CreateBox(name, { width: w, height: WAREHOUSE_HEIGHT, depth: d }, scene);
+    wall.position = new Vector3(x, y, z);
+    wall.material = wallMat;
+    wall.checkCollisions = true;
+    wall.isPickable = false;
+  }
+
+  // Ceiling roof
+  const roof = MeshBuilder.CreateBox('roof', { width: WAREHOUSE_WIDTH, height: 0.2, depth: WAREHOUSE_DEPTH }, scene);
+  roof.position = new Vector3(WAREHOUSE_WIDTH / 2, WAREHOUSE_HEIGHT + 0.1, WAREHOUSE_DEPTH / 2);
+  roof.material = makeMat(scene, 'roofMat', new Color3(0.15, 0.18, 0.24));
+  roof.isPickable = false;
+
+  // Zone A: Office WMS Desk + Computer + Sample Barcode Box + Supervisor NPC
+  await placeGlb(scene, 'desk.glb', new Vector3(4.8, 0, 2.2), 0, 1.4, {
+    interactId: 'WMS-PC-01',
+    interactLabel: 'Máy tính Hệ thống WMS',
+    interactKind: 'wms',
+    locationId: 'WMS-PC-01',
+  }, true);
+  await placeGlb(scene, 'computer-screen.glb', new Vector3(4.8, 0.9, 2.2), 0, 1.3, {
+    interactId: 'WMS-PC-01',
+    interactLabel: 'Mở Hệ thống Quản lý kho (WMS)',
+    interactKind: 'wms',
+    locationId: 'WMS-PC-01',
+  });
+  await placeGlb(scene, 'chair-desk.glb', new Vector3(4.8, 0, 3.1), Math.PI, 1.3);
+  await placeGlb(scene, 'cardboard-open.glb', new Vector3(2.2, 0, 1.8), 0.2, 1.3, {
+    interactId: 'TEST-SKU-01',
+    interactLabel: 'Kiện hàng mẫu (Quét thử mã)',
+    interactKind: 'scan-sample',
+    sku: 'NB-01',
+  }, true);
+
+  const supRoot = await placeGlb(scene, 'npc-supervisor.glb', new Vector3(6.5, 0, 2.6), -Math.PI / 2, 1.5, {
+    interactId: 'supervisor',
+    interactLabel: 'Quản lý kho — Chú Hùng',
+    interactKind: 'npc',
+  }, true);
+  npcRoots.set('supervisor', supRoot);
+
+  // Zone B: Receiving (IN-01) + Conveyor + Scanner + Delivery Van
+  await placeGlb(scene, 'door-wide-open.glb', new Vector3(16, 0, 0.3), 0, 1.5);
+  await placeGlb(scene, 'conveyor-stripe.glb', new Vector3(16, 0, 3.2), Math.PI / 2, 1.6, {
+    interactId: 'IN-01',
+    interactLabel: 'Trạm Nhập hàng & Kiểm đếm (IN-01)',
+    interactKind: 'station',
+    locationId: 'IN-01',
+  }, true);
+  await placeGlb(scene, 'scanner-high.glb', new Vector3(18.2, 0, 3.2), 0, 1.5, {
+    interactId: 'IN-01',
+    interactLabel: 'Máy quét mã khu nhập hàng (IN-01)',
+    interactKind: 'station',
+    locationId: 'IN-01',
+  }, true);
+  await placeGlb(scene, 'box-large.glb', new Vector3(14.3, 0, 3.0), 0, 1.4, {
+    interactId: 'IN-01',
+    interactLabel: 'Lô hàng chờ kiểm đếm (IN-01)',
+    interactKind: 'station',
+    locationId: 'IN-01',
+  }, true);
+  await placeGlb(scene, 'delivery-van.glb', new Vector3(24, 0, 2.5), Math.PI / 2, 1.25, undefined, true);
+
+  const workerRoot = await placeGlb(scene, 'npc-worker.glb', new Vector3(19.6, 0, 3.8), -Math.PI / 3, 1.5, {
+    interactId: 'worker',
+    interactLabel: 'Nhân viên kiểm hàng — Anh Tuấn',
+    interactKind: 'npc',
+  }, true);
+  npcRoots.set('worker', workerRoot);
+
+  // Zone C: Storage Racks A01, B01, C01
+  createRack(scene, 'A01', 4.5, 9.5, new Color3(0.68, 0.5, 0.32), 'NB-01', interactables);
+  createRack(scene, 'B01', 11.0, 9.5, new Color3(0.22, 0.56, 0.72), 'BT-02', interactables);
+  createRack(scene, 'C01', 17.5, 9.5, new Color3(0.45, 0.62, 0.38), 'PN-03', interactables);
+
+  // Zone D: Quarantine HOLD-01
+  await placeGlb(scene, 'warning-traffic.glb', new Vector3(23.5, 0, 8.5), 0, 1.4);
+  await placeGlb(scene, 'warning-traffic.glb', new Vector3(27.5, 0, 8.5), 0, 1.4);
+  await placeGlb(scene, 'cardboard-closed.glb', new Vector3(25.5, 0, 11), 0.3, 1.6, {
+    interactId: 'HOLD-01',
+    interactLabel: 'Khu cách ly hàng lỗi (HOLD-01)',
+    interactKind: 'station',
+    locationId: 'HOLD-01',
+  }, true);
+
+  // Zone E: Packing PACK-01
+  await placeGlb(scene, 'conveyor-long.glb', new Vector3(7, 0, 18.8), Math.PI / 2, 1.6, {
+    interactId: 'PACK-01',
+    interactLabel: 'Bàn Đóng gói & In nhãn (PACK-01)',
+    interactKind: 'station',
+    locationId: 'PACK-01',
+  }, true);
+  await placeGlb(scene, 'screen-wide.glb', new Vector3(10.5, 0, 18.8), Math.PI, 1.4, {
+    interactId: 'PACK-01',
+    interactLabel: 'Trạm kiểm tra đóng gói (PACK-01)',
+    interactKind: 'station',
+    locationId: 'PACK-01',
+  }, true);
+  await placeGlb(scene, 'box-small.glb', new Vector3(5.2, 0, 18.8), 0, 1.4);
+
+  // Zone F: Dispatch OUT-01
+  await placeGlb(scene, 'door-wide-open.glb', new Vector3(24, 0, 21.6), Math.PI, 1.5);
+  await placeGlb(scene, 'delivery-truck.glb', new Vector3(27, 0, 18.8), -Math.PI / 2, 1.2, {
+    interactId: 'OUT-01',
+    interactLabel: 'Cửa Xuất hàng & Bàn giao (OUT-01)',
+    interactKind: 'station',
+    locationId: 'OUT-01',
+  }, true);
+  await placeGlb(scene, 'shipping-container.glb', new Vector3(21, 0, 19.5), 0, 1.15, {
+    interactId: 'OUT-01',
+    interactLabel: 'Khu tập kết xuất hàng (OUT-01)',
+    interactKind: 'station',
+    locationId: 'OUT-01',
+  }, true);
+
+  const driverRoot = await placeGlb(scene, 'npc-driver.glb', new Vector3(23.5, 0, 18.5), Math.PI, 1.5, {
+    interactId: 'driver',
+    interactLabel: 'Nhân viên giao nhận — Chị Lan',
+    interactKind: 'npc',
+  }, true);
+  npcRoots.set('driver', driverRoot);
+
+  // Collect all pickable meshes from loaded GLBs too
+  for (const m of scene.meshes) {
+    if (m.metadata && (m.metadata as InteractableMetadata).interactId) {
+      if (!interactables.includes(m)) interactables.push(m);
+    }
+  }
+
+  return {
+    interactables,
+    npcRoots,
+    dispose: () => {
+      interactables.length = 0;
+      npcRoots.clear();
+    },
+  };
+}
