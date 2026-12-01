@@ -84,4 +84,5 @@ Agent **BẮT BUỘC DỪNG VÀ XIN PHÉP NGƯỜI DÙNG** trước khi:
 1. Áp dụng migration lên cơ sở dữ liệu thật hoặc can thiệp lịch sử Git.
 2. Chỉnh sửa routing/cổng `app/simulation-3d.php` / `app/simulation-controller.php` để chuyển sang Unity hoặc mở lại `api/game/*`.
 3. Thay đổi quy tắc mở khóa tài khoản hàng loạt, nội dung nhạy cảm về tâm lý học đường hoặc công thức điểm ảnh hưởng dữ liệu lịch sử.
-4. Tự merge hoặc triển khai lên `main` / production (luôn làm việc trên nhánh riêng và mở PR để review).
+4. Tự merge lên `main` khi chưa review PR, hoặc triển khai lên production khi chưa có yêu cầu/phê duyệt trực tiếp từ người dùng.
+   - **Triển khai cPanel khi được người dùng ủy quyền:** Chỉ thực hiện khi người dùng yêu cầu trực tiếp; đọc thông tin đăng nhập cPanel (`CPANEL_HOST`, `CPANEL_USER`, `CPANEL_PASS` / API token) từ `.env` hoặc biến môi trường cục bộ (tuyệt đối không lưu mật khẩu vào Git hay `AGENTS.md`), không ghi đè `config.php` / `.env` trên server, và kiểm tra lại trang sau khi upload.
