@@ -20,3 +20,15 @@
 | P11 | P11-01 | Unit + Integration + Visual Chrome + PHP Regression | `VERIFIED` | Vitest 4/4, `logistics-api-test.php`, `simulation-audit-regression-test.php` 22/22, `security-performance-test.php` PASS |
 | P12 | P12-01 | Git commit & merge `main` | `VERIFIED` | Commit & merge tự chủ trên local repo |
 | P12 | P12-02 | Deploy lên cPanel production (`https://huongnghiepptnt.4devvn.com/`) | `BLOCKED` | `.env` cục bộ chưa có `CPANEL_HOST`/`CPANEL_USER`/`CPANEL_PASS` hoặc SSH key |
+
+## 2026-12-04 — Equipment missions and transparent task points
+
+- Branch: `feat/logistics-scored-equipment`; base SHA: `7c6ae965e20c4e505c5426cf72f3b0040e08722f`. Not merged or deployed; post-merge SHA not applicable.
+- Eight bounded task milestones total 100 points (15/15/15/10/15/10/10/10). Completion points are not a validated aptitude scale or career-fit percentage. Repeating an action does not increase points; hints and retries are disclosed separately, without speed penalties.
+- Added original procedural forklift and electric tow tractor with forks/mast/guard/wheels and trailer/coupling/pallet respectively. Three ordered safety/coordination decisions per vehicle; forklift available in putaway, tug in dispatch. These are optional 10-point tasks, not driving physics or animated cargo transport.
+- NPCs normalize to 1.72 m using loaded hierarchy bounds; camera collision ellipsoid offset aligns resting eye height to 1.65 m. Existing stylized character meshes remain; no claim of photorealistic replacement.
+- Report v2 includes task breakdown, evidence, retries/support and exploratory career feedback gated on completed shift, at least six tasks, post-survey and reflection. Interest is self-report. Client-calculated results remain unverified by server and must not be used as academic grades or rankings.
+- Preserved existing local save schema and PHP APIs. Rejected attempts now persist locally. Blocked repeat receiving/packing, resolving before reporting, and early reflection submission. Escaped reflection text in HTML report.
+- Validation: typecheck, production build, 9/9 Vitest tests (full shift, bounded scores, unsafe/out-of-order/duplicate equipment decisions, insufficient evidence, geometry via Babylon NullEngine), 24 existing assets validated without errors. Existing large Babylon bundle warning remains.
+- Pending: browser desktop 1440px/mobile 360px visual, collision and overflow checks; Chromium executable is missing in this environment. PHP CLI is unavailable, so PHP regression suites were not run. No production backup/deployment attempted.
+- Remaining simulator work: actual vehicle controls/load handling, animated cargo tied to inventory, richer realistic assets and repeated-session validation of any career guidance rubric.

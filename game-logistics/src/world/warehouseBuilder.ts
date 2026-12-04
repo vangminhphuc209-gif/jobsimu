@@ -1,3 +1,4 @@
+import { buildEquipment } from './equipmentBuilder';
 import {
   Color3,
   DynamicTexture,
@@ -103,6 +104,16 @@ async function placeGlb(
         min = Vector3.Minimize(min, bi.boundingBox.minimumWorld);
         max = Vector3.Maximize(max, bi.boundingBox.maximumWorld);
       }
+    }
+    if (meta?.interactKind === 'npc' && Number.isFinite(min.y) && max.y > min.y) {
+      // Normalize using measured world bounds, not a guessed import scale.
+      root.scaling.scaleInPlace(1.72 / (max.y - min.y));
+      root.computeWorldMatrix(true);
+      const bounds = root.getHierarchyBoundingVectors(true);
+      root.position.y += pos.y - bounds.min.y;
+      root.computeWorldMatrix(true);
+      const grounded = root.getHierarchyBoundingVectors(true);
+      min = grounded.min; max = grounded.max;
     }
     if (res.animationGroups.length > 0) {
       res.animationGroups[0].start(true);
@@ -356,6 +367,9 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
     interactKind: 'npc',
   }, true);
   npcRoots.set('driver', driverRoot);
+
+  buildEquipment(scene, 'forklift', 15, 13);
+  buildEquipment(scene, 'tug', 19.5, 13);
 
   // Collect all pickable meshes from loaded GLBs too
   for (const m of scene.meshes) {

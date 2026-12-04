@@ -1,3 +1,5 @@
+import { EQUIPMENT_TASKS } from '../../src/domain/equipment';
+import { buildMissionScore } from '../../src/domain/missionScore';
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState, getAvailableQty } from '../../src/domain/scenarioData';
 import { reduceSession } from '../../src/domain/sessionReducer';
@@ -132,6 +134,18 @@ describe('Logistics Domain Reducer (Deterministic)', () => {
     expect(s.phase).toBe('completed');
     const report = buildCareerReport(s);
     expect(report.indicators.every((i) => i.status === 'observed')).toBe(true);
+    expect(buildMissionScore(s).total).toBe(80);
+    for (const id of ['forklift', 'tug'] as const) {
+      s.phase = EQUIPMENT_TASKS[id].phase;
+      for (const step of EQUIPMENT_TASKS[id].steps) {
+        const result = reduceSession(s, { type: 'EQUIPMENT_DECISION', equipment: id, step: step.id, choice: step.correct });
+        expect(result.accepted).toBe(true);
+        s = result.state;
+      }
+    }
+    s.phase = 'completed';
+    expect(buildMissionScore(s).total).toBe(100);
+    expect(buildMissionScore(s).exploration).toContain('tiếp tục khám phá');
     expect(report.disclaimer).toContain('KHÔNG phải kết luận đánh giá năng lực');
   });
 });

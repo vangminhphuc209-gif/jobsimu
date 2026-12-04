@@ -37,7 +37,7 @@ export class PlayerController {
     this.camera.checkCollisions = true;
     this.camera.applyGravity = true;
     this.camera.ellipsoid = new Vector3(0.42, 0.85, 0.42);
-    this.camera.ellipsoidOffset = new Vector3(0, 0.05, 0);
+    this.camera.ellipsoidOffset = new Vector3(0, -0.8, 0);
 
     // WASD + Arrow keys
     this.camera.keysUp = [87, 38];
