@@ -1,3 +1,4 @@
+import { EQUIPMENT_TASKS, equipmentProgress } from './equipment';
 import { getAvailableQty } from './scenarioData';
 import { GameAction, GameState, Phase, ReducerResult, SkuId } from './types';
 
@@ -133,6 +134,17 @@ export function canAdvanceFromPhase(state: GameState): { ok: boolean; reason: st
 
 export function reduceSession(state: GameState, action: GameAction): ReducerResult {
   switch (action.type) {
+    case 'EQUIPMENT_DECISION': {
+      const task = EQUIPMENT_TASKS[action.equipment];
+      if (!task || state.phase !== task.phase) return reject(state, action.type, 'Hãy thực hiện thiết bị trong đúng công đoạn: xe nâng ở Lưu kho, xe kéo ở Xuất hàng.');
+      const step = task.steps[equipmentProgress(state, action.equipment)];
+      if (!step || step.id !== action.step) return reject(state, action.type, 'Bước này đã hoàn thành hoặc chưa tới lượt.');
+      if (action.choice !== step.correct) return reject(state, action.type, 'Phương án chưa bảo đảm an toàn hoặc kiểm soát hàng. Hãy đọc lại tình huống và thử phương án khác.');
+      const next = cloneState(state);
+      next.seq += 1;
+      recordEvidence(next, `EQUIPMENT_${action.equipment}_${action.step}`, step.question + ' — ' + step.feedback);
+      return { state: next, accepted: true, message: step.feedback, event: { type: action.type, payload: { ...action } } };
+    }
     case 'SUBMIT_PRE_SURVEY': {
       const next = cloneState(state);
       next.seq += 1;
@@ -210,6 +222,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
           `Số liệu đối chiếu chưa khớp thực tế kiện hàng tại IN-01. Hãy kiểm tra kỹ số kiện đạt và số kiện rách/hỏng.`
         );
       }
+      if (state.receivingManifest[action.sku].counted) return reject(state, action.type, 'Mã hàng này đã kiểm đếm.');
       const next = cloneState(state);
       next.seq += 1;
       const line = next.receivingManifest[action.sku];
@@ -340,6 +353,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
       }
       const order = state.orders[action.orderId];
       if (!order) return reject(state, action.type, `Không tìm thấy đơn ${action.orderId}.`);
+      if (order.status === 'packed' || order.status === 'dispatched') return reject(state, action.type, 'Đơn đã đóng gói hoặc bàn giao.');
       const allPicked = order.items.every((i) => i.picked === i.qty);
       if (!allPicked) {
         return reject(state, action.type, `Đơn ${action.orderId} chưa lấy đủ hàng, không thể đóng gói/xuất.`);
@@ -379,6 +393,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
     }
 
     case 'RESOLVE_EXCEPTION': {
+      if (!state.orders[action.orderId]?.exceptionReason || state.orders[action.orderId]?.exceptionResolution) return reject(state, action.type, 'Cần báo cáo ngoại lệ trước; mỗi đơn chỉ xác nhận một phương án.');
       if (state.phase !== 'exception') {
         return reject(state, action.type, 'Chỉ xử lý ngoại lệ ở giai đoạn T5.');
       }
@@ -478,6 +493,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
     }
 
     case 'SUBMIT_POST_AND_REFLECTION': {
+      if (state.phase !== 'reflection') return reject(state, action.type, 'Chỉ tổng kết sau khi kết thúc các bước của ca.');
       const next = cloneState(state);
       next.seq += 1;
       next.postSurvey = action.postSurvey;

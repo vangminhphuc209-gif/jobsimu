@@ -53,7 +53,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
       return {
         stepLabel: 'T2 · Lưu kho & Cách ly',
         title: 'Cất hàng vào đúng vị trí kệ',
-        instruction: 'Đưa 9 NB-01 đạt lên kệ A01, 6 BT-02 lên kệ B01, và chuyển 1 NB-01 lỗi vào khu cách ly HOLD-01.',
+        instruction: 'Nhiệm vụ +10 điểm: kiểm tra xe nâng ở giữa kho (E). Đưa 9 NB-01 đạt lên kệ A01, 6 BT-02 lên kệ B01, và chuyển 1 NB-01 lỗi vào khu cách ly HOLD-01.',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Không đưa hàng lỗi vào tồn khả dụng; mỗi SKU có kệ quy định riêng.',
@@ -101,7 +101,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
       return {
         stepLabel: 'T6 · Bàn giao xuất hàng (OUT-01)',
         title: 'Hoàn tất SO-102 và xuất kho',
-        instruction: 'Lấy & đóng gói nhanh SO-102 (5 PN-03 tại kệ C01), sau đó bàn giao cả SO-101 và SO-102 tại cửa xuất OUT-01 (Vùng F).',
+        instruction: 'Nhiệm vụ +10 điểm: kiểm tra xe kéo điện ở giữa kho (E). Lấy & đóng gói nhanh SO-102 (5 PN-03 tại kệ C01), sau đó bàn giao cả SO-101 và SO-102 tại cửa xuất OUT-01 (Vùng F).',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Xuất đủ SO-101 và SO-102 tại cửa OUT-01.',

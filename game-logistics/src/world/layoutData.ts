@@ -26,7 +26,7 @@ export const ZONES: ZoneSpec[] = [
 export interface InteractableMetadata {
   interactId: string;
   interactLabel: string;
-  interactKind: 'npc' | 'wms' | 'station' | 'shelf' | 'scan-sample';
+  interactKind: 'npc' | 'wms' | 'station' | 'shelf' | 'scan-sample' | 'equipment';
   locationId?: string;
   sku?: string;
 }

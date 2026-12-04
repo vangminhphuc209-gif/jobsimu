@@ -1,3 +1,4 @@
+import { buildMissionScore } from './missionScore';
 import { GameState } from './types';
 
 export type RubricStatus = 'observed' | 'assisted' | 'not_observed';
@@ -12,6 +13,7 @@ export interface RubricIndicator {
 
 export interface CareerReport {
   reportVersion: string;
+  missionScore: ReturnType<typeof buildMissionScore>;
   disclaimer: string;
   indicators: RubricIndicator[];
   orderSummary: {
@@ -90,7 +92,8 @@ export function buildCareerReport(state: GameState): CareerReport {
   ];
 
   return {
-    reportVersion: 'logistics-report-v1',
+    reportVersion: 'logistics-report-v2',
+    missionScore: buildMissionScore(state),
     disclaimer:
       'Báo cáo này ghi nhận hành vi quan sát được trong một ca mô phỏng ngắn để hỗ trợ học sinh tìm hiểu nghề Vận hành kho & Điều phối đơn hàng. Đây KHÔNG phải kết luận đánh giá năng lực hay phần trăm phù hợp nghề.',
     indicators,

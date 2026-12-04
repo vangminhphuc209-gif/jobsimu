@@ -1,3 +1,6 @@
+import { renderEquipmentModal } from './ui/equipmentModal';
+import { EquipmentId } from './domain/equipment';
+import { buildMissionScore } from './domain/missionScore';
 import './styles/app.css';
 import { Color4, Engine, Scene } from '@babylonjs/core';
 import { AudioManager } from './core/AudioManager';
@@ -57,7 +60,8 @@ async function bootstrap(): Promise<void> {
 
   let state: GameState = createInitialGameState();
   let activeWmsTab: WmsTab = 'overview';
-  let activeModal: 'none' | 'start' | 'pre' | 'wms' | 'npc' | 'pause' | 'reflection' | 'report' = 'start';
+  let activeModal: 'none' | 'start' | 'pre' | 'wms' | 'npc' | 'pause' | 'reflection' | 'report' | 'equipment' = 'start';
+  let equipmentId: EquipmentId = 'forklift';
   let hintLevel = 1;
   let currentTarget: InteractableMetadata | null = null;
   let lowQuality = false;
@@ -94,7 +98,7 @@ async function bootstrap(): Promise<void> {
 
   const updateHud = (): void => {
     const m = getMissionDisplay(state);
-    document.getElementById('hud-step')!.textContent = m.stepLabel;
+    document.getElementById('hud-step')!.textContent = `${m.stepLabel} · Điểm nhiệm vụ: ${buildMissionScore(state).total}/100`;
     document.getElementById('hud-title')!.textContent = m.title;
     document.getElementById('hud-desc')!.textContent = m.instruction;
     (document.getElementById('hud-progress') as HTMLElement).style.width = `${m.progressPercent}%`;
@@ -123,7 +127,9 @@ async function bootstrap(): Promise<void> {
       showToast(res.message, 'err');
     }
 
+    saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
     updateHud();
+    if (activeModal === 'equipment') renderEquipmentModal(modalBackdrop, equipmentId, state, dispatch, closeModal);
 
     if (state.phase === 'reflection' && activeModal !== 'reflection') {
       openReflectionModal();
@@ -309,7 +315,13 @@ async function bootstrap(): Promise<void> {
   const triggerInteract = (): void => {
     if (!currentTarget || activeModal !== 'none') return;
     audio.unlock();
-    if (currentTarget.interactKind === 'npc') {
+    if (currentTarget.interactKind === 'equipment') {
+      equipmentId = currentTarget.interactId as EquipmentId;
+      activeModal = 'equipment';
+      player.setPaused(true);
+      modalBackdrop.classList.add('open');
+      renderEquipmentModal(modalBackdrop, equipmentId, state, dispatch, closeModal);
+    } else if (currentTarget.interactKind === 'npc') {
       openNpc(currentTarget.interactId);
     } else if (currentTarget.interactKind === 'wms') {
       openWms('overview');

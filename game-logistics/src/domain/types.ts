@@ -136,6 +136,7 @@ export interface GameState {
 export type GameAction =
   | { type: 'SUBMIT_PRE_SURVEY'; answers: SurveyAnswers }
   | { type: 'TALK_NPC'; npcId: string }
+  | { type: 'EQUIPMENT_DECISION'; equipment: 'forklift' | 'tug'; step: 'inspect' | 'plan' | 'release'; choice: string }
   | { type: 'OPEN_WMS' }
   | { type: 'SCAN'; targetId: string; sku?: SkuId; locationId?: LocationId }
   | { type: 'RECEIVE_COUNT'; sku: SkuId; good: number; damaged: number }
