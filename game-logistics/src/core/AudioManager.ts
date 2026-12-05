@@ -28,6 +28,10 @@ export class AudioManager {
     this.muted = muted;
   }
 
+  setVolume(volume: number): void {
+    for (const sound of this.sounds.values()) sound.volume = Math.max(0, Math.min(1, volume));
+  }
+
   isMuted(): boolean {
     return this.muted;
   }

@@ -249,7 +249,7 @@ require __DIR__.'/header.php';
                 Xem kết quả →
               </a>
             <?php endif; ?>
-            <a class="btn <?=$card['done']?'btn-outline':'btn-primary'?> btn-sm shrink-0 whitespace-nowrap" href="<?=url('index.php?page='.$card['route'])?>">
+            <a class="btn <?=$card['done']?'btn-outline':'btn-primary'?> btn-sm shrink-0 whitespace-nowrap" data-tour="assessment-start" data-tour-route="<?=e($card['route'])?>" href="<?=url('index.php?page='.$card['route'])?>">
               <?=$card['done'] ? 'Làm lại' : 'Bắt đầu'?> →
             </a>
           </div>

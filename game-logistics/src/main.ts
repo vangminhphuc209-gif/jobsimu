@@ -1,3 +1,5 @@
+import { equipmentProgress } from './domain/equipment';
+import { ForkliftController } from './engine/forkliftController';
 import { renderEquipmentModal } from './ui/equipmentModal';
 import { EquipmentId } from './domain/equipment';
 import { buildMissionScore } from './domain/missionScore';
@@ -11,7 +13,7 @@ import { GameAction, GameState } from './domain/types';
 import { raycastInteractable } from './engine/interaction';
 import { PlayerController } from './engine/playerController';
 import { LogisticsApiClient } from './persistence/apiClient';
-import { clearLocalState, loadLocalState, saveLocalState } from './persistence/localSave';
+import { clearLocalState, loadLocalState, saveLocalState, setSaveAccount } from './persistence/localSave';
 import { getMissionDisplay } from './ui/missionGuidance';
 import { getNpcDialogue } from './ui/npcModal';
 import { renderPreSurveyModal, renderReflectionModal, renderReportModal } from './ui/surveyReportModal';
@@ -47,7 +49,7 @@ async function bootstrap(): Promise<void> {
           <p>Trình duyệt hoặc thiết bị hiện tại không bật WebGL. Bạn vẫn có thể trải nghiệm các tình huống nghề nghiệp ở chế độ 2D trên website.</p>
         </div>
         <div class="modal-foot">
-          <a class="btn btn-primary" href="../index.php?page=simulations">Quay lại Phòng mô phỏng 2D</a>
+          <a class="btn btn-primary" href="../../index.php?page=simulations">Quay lại Phòng mô phỏng 2D</a>
         </div>
       </div>
     `;
@@ -64,18 +66,21 @@ async function bootstrap(): Promise<void> {
   let equipmentId: EquipmentId = 'forklift';
   let hintLevel = 1;
   let currentTarget: InteractableMetadata | null = null;
-  let lowQuality = false;
+  let lowQuality = new URLSearchParams(location.search).get('quality') === 'low';
 
+  setSaveAccount(await api.identify());
   const saved = loadLocalState();
   if (saved.status === 'ok' && saved.envelope) {
     state = saved.envelope.state;
   }
 
   const engine = new Engine(canvas, !lowQuality, { preserveDrawingBuffer: false, stencil: true });
+  engine.setHardwareScalingLevel(lowQuality ? 2 : 1);
   const scene = new Scene(engine);
   scene.clearColor = new Color4(0.06, 0.09, 0.15, 1);
 
   const player = new PlayerController(scene, canvas);
+  player.applySettings({reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
   player.setPaused(true);
 
   const showToast = (msg: string, kind: 'info' | 'ok' | 'err' = 'info'): void => {
@@ -93,8 +98,9 @@ async function bootstrap(): Promise<void> {
   await buildWarehouseWorld(scene, lowQuality);
 
   // Try optional PHP session sync
-  const synced = await api.initSession(state.seed);
-  syncStatusEl.textContent = synced ? '☁️ Đã đồng bộ tài khoản' : '💾 Lưu trên thiết bị (chưa đồng bộ)';
+  const synced = await api.initSession(state.seed, saved.envelope?.serverSessionId ?? null);
+  const replayed = synced && await api.replay(state);
+  syncStatusEl.textContent = replayed ? '☁️ Đã đồng bộ tài khoản' : '💾 Lưu trên thiết bị (chưa đồng bộ)';
 
   const updateHud = (): void => {
     const m = getMissionDisplay(state);
@@ -109,6 +115,7 @@ async function bootstrap(): Promise<void> {
     modalBackdrop.classList.remove('open');
     modalBackdrop.innerHTML = '';
     player.setPaused(false);
+    canvas.focus({preventScroll:true});
   };
 
   const dispatch = (action: GameAction): void => {
@@ -120,7 +127,11 @@ async function bootstrap(): Promise<void> {
       showToast(res.message, 'ok');
       saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
       if (res.event) {
-        void api.sendEvent(state.seq, res.event.type, res.event.payload);
+        const payload = {...action, ...res.event.payload};
+        state.syncEvents = [...(state.syncEvents || []), {seq:state.seq,type:action.type,payload}];
+        void api.sendEvent(state.seq, action.type, payload).then(ok => {
+          if (!ok) syncStatusEl.textContent = '💾 Đã lưu thiết bị · Chưa xác nhận đồng bộ';
+        });
       }
     } else {
       audio.play('error');
@@ -137,7 +148,7 @@ async function bootstrap(): Promise<void> {
     }
     if (state.phase === 'completed' && action.type === 'SUBMIT_POST_AND_REFLECTION') {
       const report = buildCareerReport(state);
-      void api.finishSession(state, report);
+      void api.finishSession(state, report).then(ok => { syncStatusEl.textContent = ok ? '☁️ Server đã xác minh nghiệp vụ ca làm' : '💾 Báo cáo cục bộ · Chưa xác minh trên server'; });
       openReportModal();
       return;
     }
@@ -145,6 +156,8 @@ async function bootstrap(): Promise<void> {
       renderWms();
     }
   };
+
+  const forklift = new ForkliftController(scene, player, () => state, () => activeModal !== 'none', dispatch, showToast);
 
   const renderWms = (): void => {
     activeModal = 'wms';
@@ -209,15 +222,22 @@ async function bootstrap(): Promise<void> {
     renderReportModal(
       modalBackdrop,
       state,
-      () => {
+      async () => {
         clearLocalState();
         state = createInitialGameState();
+        await api.initSession(state.seed);
         saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
         updateHud();
         closeModal();
       },
       closeModal
     );
+    const actions = modalBackdrop.querySelector('.modal-foot');
+    if (actions) {
+      const link = document.createElement('a'); link.className='btn'; link.href='../../index.php?page=dashboard'; link.textContent='Tiếp tục hành trình trên website'; actions.append(link);
+      const retry = document.createElement('button'); retry.className='btn'; retry.textContent='Thử đồng bộ báo cáo';
+      retry.onclick=async()=>{retry.disabled=true;const ok=await api.replay(state)&&await api.finishSession(state,buildCareerReport(state));syncStatusEl.textContent=ok?'☁️ Server đã xác minh nghiệp vụ ca làm':'💾 Báo cáo cục bộ · Chưa đồng bộ';retry.disabled=false;};actions.append(retry);
+    }
   };
 
   const openPauseModal = (): void => {
@@ -229,6 +249,7 @@ async function bootstrap(): Promise<void> {
         <div class="modal-head"><h2>Tạm dừng & Cài đặt</h2><button class="btn" id="p-resume">Tiếp tục</button></div>
         <div class="modal-body">
           <div class="card-box">
+            <label for="p-volume">Âm lượng</label><input id="p-volume" type="range" min="0" max="1" step="0.05" value="0.45">
             <label style="display:block;margin-bottom:6px;">Độ nhạy chuột: <b id="sens-val">1.0</b></label>
             <input type="range" id="p-sens" min="0.5" max="2.0" step="0.1" value="1.0" />
           </div>
@@ -239,7 +260,7 @@ async function bootstrap(): Promise<void> {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn" id="p-reset-pos">Về vị trí xuất phát (Nếu bị kẹt)</button>
-            <button class="btn" id="p-restart">Chơi lại từ đầu</button>
+            <button class="btn" id="p-quality">Đổi chất lượng: ${lowQuality ? 'Tiết kiệm' : 'Tiêu chuẩn'}</button><button class="btn" id="p-restart">Chơi lại từ đầu</button>
             ${state.phase === 'completed' ? `<button class="btn btn-primary" id="p-report">Xem báo cáo</button>` : ''}
           </div>
         </div>
@@ -248,6 +269,8 @@ async function bootstrap(): Promise<void> {
         </div>
       </div>
     `;
+    modalBackdrop.querySelector('#p-quality')?.addEventListener('click', () => { saveLocalState(state, 'local-only', api.getSessionId()); const u=new URL(location.href);u.searchParams.set('quality',lowQuality?'standard':'low');location.assign(u.href); });
+    modalBackdrop.querySelector<HTMLInputElement>('#p-volume')?.addEventListener('input', (event) => audio.setVolume(Number((event.target as HTMLInputElement).value)));
     const sensEl = modalBackdrop.querySelector('#p-sens') as HTMLInputElement;
     sensEl.addEventListener('input', () => {
       const val = Number(sensEl.value);
@@ -257,13 +280,16 @@ async function bootstrap(): Promise<void> {
     const redEl = modalBackdrop.querySelector('#p-reduced') as HTMLInputElement;
     redEl.addEventListener('change', () => player.applySettings({ reducedMotion: redEl.checked }));
     modalBackdrop.querySelector('#p-reset-pos')?.addEventListener('click', () => {
+      if (state.transport?.vehicle.occupied && !forklift.exit()) return;
       player.resetPosition();
       closeModal();
       showToast('Đã đưa bạn về Văn phòng điều phối (Vùng A).', 'info');
     });
-    modalBackdrop.querySelector('#p-restart')?.addEventListener('click', () => {
+    modalBackdrop.querySelector('#p-restart')?.addEventListener('click', async () => {
       clearLocalState();
       state = createInitialGameState();
+      await api.initSession(state.seed);
+      saveLocalState(state, 'local-only', api.getSessionId());
       updateHud();
       player.resetPosition();
       closeModal();
@@ -280,11 +306,11 @@ async function bootstrap(): Promise<void> {
     const hasResume = saved.status === 'ok' && state.seq > 0 && state.phase !== 'completed';
     modalBackdrop.innerHTML = `
       <div class="modal-card" style="max-width:620px;">
-        <div class="modal-head"><h2>Hành trình của một đơn hàng — Logistics 3D</h2></div>
+        <div class="modal-head"><h2>Ca làm đầu tiên — Chuyến hàng cuối ngày</h2></div>
         <div class="modal-body">
           <p>Bạn vào vai <b>Nhân viên vận hành kho & hỗ trợ điều phối đơn hàng</b> tại Trung tâm phân phối Bình An.</p>
           <div class="card-box" style="font-size:13px;color:#cbd5e1;">
-            <div><b>Điều khiển:</b> WASD / Phím mũi tên để đi · Nhấp vào màn hình để xoay góc nhìn · <b>E</b> để tương tác · <b>Tab</b> mở WMS · <b>Esc</b> mở Menu.</div>
+            <p>Thời lượng dự kiến: 15–20 phút. Xe nâng dùng bàn phím; nên trải nghiệm trên máy tính. Đầu ca có thể luyện lái trước khi kiểm đếm.</p><div><b>Điều khiển:</b> WASD / Phím mũi tên để đi · Q/C xoay trái/phải · I/K nhìn lên/xuống · Nhấp vào màn hình để xoay góc nhìn · <b>E</b> để tương tác · <b>Tab</b> mở WMS · <b>Esc</b> mở Menu.</div>
           </div>
           <div class="card-box" style="font-size:12px;color:#94a3b8;">
             Trải nghiệm mô phỏng giúp bạn tìm hiểu quy trình kho vận thực tế; không dùng để chấm điểm hay kết luận năng lực tuyệt đối.
@@ -300,11 +326,13 @@ async function bootstrap(): Promise<void> {
       audio.unlock();
       closeModal();
     });
-    modalBackdrop.querySelector('#start-new')?.addEventListener('click', () => {
+    modalBackdrop.querySelector('#start-new')?.addEventListener('click', async () => {
       audio.unlock();
-      if (hasResume) {
+      if (hasResume || state.phase === 'completed') {
         clearLocalState();
         state = createInitialGameState();
+        await api.initSession(state.seed);
+        saveLocalState(state, 'local-only', api.getSessionId());
         updateHud();
       }
       activeModal = 'pre';
@@ -313,9 +341,14 @@ async function bootstrap(): Promise<void> {
   };
 
   const triggerInteract = (): void => {
-    if (!currentTarget || activeModal !== 'none') return;
+    if (activeModal !== 'none') return;
+    if (state.transport?.vehicle.occupied) { forklift.exit(); return; }
+    if (!currentTarget) return;
     audio.unlock();
-    if (currentTarget.interactKind === 'equipment') {
+    if (currentTarget.interactKind === 'pallet') {
+      dispatch({type:'PALLET_SCAN',palletId:currentTarget.interactId});
+    } else if (currentTarget.interactKind === 'equipment') {
+      if (currentTarget.interactId === 'forklift' && state.transport && (state.phase === 'briefing' || equipmentProgress(state,'forklift') === 3)) { forklift.enter(); return; }
       equipmentId = currentTarget.interactId as EquipmentId;
       activeModal = 'equipment';
       player.setPaused(true);
@@ -358,15 +391,21 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (e.key === 'Tab') {
-      e.preventDefault();
-      if (activeModal === 'none') openWms();
-      else if (activeModal === 'wms') closeModal();
+      if (activeModal === 'none') { e.preventDefault(); openWms(); }
       return;
     }
-    if ((e.key === 'e' || e.key === 'E') && activeModal === 'none') {
+    if (!e.repeat && (e.key === 'e' || e.key === 'E') && activeModal === 'none') {
       triggerInteract();
     }
   });
+
+  let pointerWasLocked = false;
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    if (pointerWasLocked && !locked && activeModal === 'none' && !state.transport?.vehicle.occupied) openPauseModal();
+    pointerWasLocked = locked;
+  });
+  window.addEventListener('blur', () => { if (activeModal === 'none') openPauseModal(); });
 
   canvas.addEventListener('click', () => {
     audio.unlock();
@@ -451,12 +490,21 @@ async function bootstrap(): Promise<void> {
     document.getElementById('mobile-wms-btn')!.addEventListener('click', () => openWms());
   }
 
+  saveLocalState(state, 'local-only', api.getSessionId());
+  if (new URLSearchParams(location.search).get('diagnostics') === '1') {
+    Object.defineProperty(window, 'logisticsDiagnostics', {get: () => structuredClone({
+      phase:state.phase, player:{x:player.camera.position.x,y:player.camera.position.y,z:player.camera.position.z,yaw:player.camera.rotation.y,pitch:player.camera.rotation.x},
+      vehicle:state.transport?.vehicle, pallets:state.transport?.pallets, target:currentTarget,
+      modal:activeModal, fps:engine.getFps(), frameTimeMs:engine.getDeltaTime()
+    })});
+  }
   updateHud();
   openStartModal();
 
   engine.runRenderLoop(() => {
     if (activeModal === 'none') {
       currentTarget = raycastInteractable(scene);
+      if (state.transport?.vehicle.occupied) currentTarget = {interactKind:'equipment',interactId:'forklift',interactLabel:`Xe nâng · ${state.transport.vehicle.load ? 'Có tải → '+state.transport.vehicle.load : 'Không tải'} · R/F nâng hạ · G nhận/đặt · E rời xe`};
       if (currentTarget) {
         interactLabel.textContent = currentTarget.interactLabel;
         interactPrompt.classList.add('visible');
@@ -471,6 +519,8 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('resize', () => engine.resize());
   window.addEventListener('beforeunload', () => {
+    saveLocalState(state, 'local-only', api.getSessionId());
+    forklift.dispose();
     player.dispose();
     scene.dispose();
     engine.dispose();

@@ -10,7 +10,7 @@ export function buildMissionScore(s: GameState) {
     ['Lưu kho và cách ly hàng lỗi', 'putaway', 15, s.receivingManifest['NB-01'].putawayDone && s.receivingManifest['NB-01'].holdMoved && s.receivingManifest['BT-02'].putawayDone, [...evidence('PUTAWAY_GOOD'), ...evidence('PUTAWAY_HOLD')]],
     ['Lấy đúng hàng theo đơn', 'picking', 15, s.orders['SO-101'].items.every(i => i.picked === i.qty), evidence('PICK_ITEM')],
     ['Đóng gói và dán nhãn', 'packing', 10, !!s.orders['SO-101'].labelPrinted, evidence('PACK_ORDER')],
-    ['Báo cáo và giải quyết thiếu hàng', 'exception', 15, !!s.orders['SO-103'].exceptionReason && !!s.orders['SO-103'].exceptionResolution, [...evidence('REPORT_EXCEPTION'), ...evidence('RESOLVE_EXCEPTION')]],
+    ['Báo cáo và đề xuất xử lý thiếu hàng', 'exception', 15, !!s.orders['SO-103'].exceptionReason && !!s.orders['SO-103'].exceptionResolution, [...evidence('REPORT_EXCEPTION'), ...evidence('RESOLVE_EXCEPTION')]],
     ['Bàn giao đủ hai đơn', 'dispatch', 10, ['SO-101', 'SO-102'].every(id => s.orders[id].status === 'dispatched'), evidence('DISPATCH_ORDER')],
     ['Chuẩn bị xe nâng an toàn', 'putaway', 10, equipmentProgress(s, 'forklift') === 3, s.evidence.filter(e => e.type.startsWith('EQUIPMENT_forklift_')).map(e => e.id)],
     ['Điều phối xe kéo điện', 'dispatch', 10, equipmentProgress(s, 'tug') === 3, s.evidence.filter(e => e.type.startsWith('EQUIPMENT_tug_')).map(e => e.id)],

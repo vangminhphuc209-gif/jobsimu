@@ -17,6 +17,8 @@ export function buildEquipment(scene: Scene, id: EquipmentId, x: number, z: numb
     m.parent = root; m.position = new Vector3(...pos); m.material = material;
     m.metadata = meta; m.checkCollisions = true; return m;
   };
+  const interactionHull = box('interaction-hull', [1.2, 2.1, 2.3], [0, 1.05, -.2], steel);
+  interactionHull.isVisible = false;
   box('chassis', [1.05, .55, 1.7], [0, .6, 0]);
   box('seat', [.55, .18, .55], [0, 1.05, .2], steel);
   box('backrest', [.55, .55, .12], [0, 1.3, .48], steel);

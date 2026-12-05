@@ -6,13 +6,13 @@ import { EQUIPMENT_TASKS } from '../../src/domain/equipment';
 
 describe('bounded task scores and exploratory career feedback', () => {
   it('does not score an empty or assisted-only shift', () => {
-    let state = createInitialGameState();
+    let state = legacyState();
     for (let i = 0; i < 7; i++) state = reduceSession(state, { type: 'ADVANCE_PHASE', assisted: true }).state;
     expect(buildMissionScore(state).total).toBe(0);
     expect(buildMissionScore(state).exploration).toContain('Chưa đủ dữ liệu');
   });
   it('requires equipment phase, order and correct safety decisions; duplicate submissions earn nothing', () => {
-    let state = createInitialGameState();
+    let state = legacyState();
     expect(reduceSession(state, { type: 'EQUIPMENT_DECISION', equipment: 'forklift', step: 'inspect', choice: 'isolate' }).accepted).toBe(false);
     state.phase = 'putaway';
     expect(reduceSession(state, { type: 'EQUIPMENT_DECISION', equipment: 'forklift', step: 'release', choice: 'stop' }).accepted).toBe(false);
@@ -31,16 +31,18 @@ describe('bounded task scores and exploratory career feedback', () => {
     expect(buildMissionScore(state).retries).toBe(1);
   });
   it('blocks repacking a dispatched order and bypassing reflection phase', () => {
-    const state = createInitialGameState();
+    const state = legacyState();
     state.phase = 'dispatch';
     state.orders['SO-101'].status = 'dispatched';
     expect(reduceSession(state, { type: 'PACK_ORDER', orderId: 'SO-101', packageType: 'small-box' }).accepted).toBe(false);
     expect(reduceSession(state, { type: 'SUBMIT_POST_AND_REFLECTION', postSurvey: {} as never, reflection: {} as never }).accepted).toBe(false);
   });
   it('does not infer career fit from interest alone', () => {
-    const state = createInitialGameState();
+    const state = legacyState();
     state.phase = 'completed';
     state.postSurvey = { interestLevel: 5 } as never;
     expect(buildMissionScore(state).exploration).toContain('Chưa đủ dữ liệu');
   });
 });
+
+function legacyState(seed?: number) { const s = createInitialGameState(seed); delete s.transport; return s; }

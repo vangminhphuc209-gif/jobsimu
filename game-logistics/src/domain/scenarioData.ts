@@ -1,10 +1,12 @@
+import { createTransport } from './transport';
 import { GameState, SkuId } from './types';
 
-export const SCENARIO_VERSION = 'logistics-v1.0';
+export const SCENARIO_VERSION = 'logistics-v1.1';
 
 export function createInitialGameState(seed = 20261201): GameState {
   return {
     version: SCENARIO_VERSION,
+    transport: createTransport(),
     seed,
     phase: 'briefing',
     seq: 0,

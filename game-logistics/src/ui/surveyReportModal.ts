@@ -83,7 +83,12 @@ export function renderReflectionModal(
           ${surveyFieldsHtml('post')}
         </div>
         <div class="card-box">
-          <strong>Phần 2: Tự nhận xét của bạn</strong>
+          <strong>Phần 2: Hiểu công việc</strong>
+          <label for="knowledge-stock">Kho có 20 cuốn đạt, 6 cuốn đã giữ cho đơn khác. Còn bao nhiêu cuốn có thể nhận đơn mới?</label>
+          <select id="knowledge-stock"><option value="0">Chưa chọn</option><option value="20">20 cuốn</option><option value="14">14 cuốn</option><option value="26">26 cuốn</option></select>
+          <label for="knowledge-damaged">Một kiện hỏng có thể dùng để bù đơn gấp không?</label>
+          <select id="knowledge-damaged"><option value="unknown">Chưa chọn</option><option value="hold">Không; cách ly và báo sai lệch</option><option value="ship">Có; gửi trước rồi xử lý sau</option></select>
+          <strong>Phần 3: Tự nhận xét của bạn</strong>
           <div style="margin-top:8px;">
             <label style="display:block;font-size:13px;margin-bottom:4px;">Hoạt động nào khiến bạn thấy rõ nhất công việc Logistics?</label>
             <input type="text" id="ref-fav" placeholder="Ví dụ: Kiểm đếm sai lệch hoặc xử lý đơn SO-103..." />
@@ -111,7 +116,7 @@ export function renderReflectionModal(
       exceptionReasoning: (container.querySelector('#ref-reason') as HTMLTextAreaElement).value.trim() || 'Chưa ghi chú',
       careerInterestAfter: postSurvey.interestLevel,
     };
-    dispatch({ type: 'SUBMIT_POST_AND_REFLECTION', postSurvey, reflection });
+    dispatch({ type: 'SUBMIT_POST_AND_REFLECTION', postSurvey, reflection, knowledgeCheck: {availableStock:Number((container.querySelector('#knowledge-stock') as HTMLSelectElement).value),damagedPolicy:(container.querySelector('#knowledge-damaged') as HTMLSelectElement).value} });
     onDone();
   });
 }
@@ -162,12 +167,15 @@ export function renderReportModal(
           <p>Lượt cần sửa thao tác: ${report.missionScore.retries} · Gợi ý: ${report.missionScore.hints} · Bước bỏ qua: ${report.missionScore.assistedSkips}</p>
           <h3>Định hướng khám phá nghề</h3><p>${report.missionScore.exploration}</p>
           <p>Cần trải nghiệm thêm: ${report.missionScore.practice.join('; ') || 'Thử một ca khác để xem kết quả có ổn định không.'}</p>
-          <p>Kết quả tính trên thiết bị, chưa được máy chủ xác minh; không dùng làm điểm học tập hay xếp hạng học sinh.</p>
+          <p>Bảng này được tính trên thiết bị. Trạng thái đồng bộ ở góc màn hình cho biết server đã xác minh nghiệp vụ hay chưa. Vị trí 3D do thiết bị báo; không dùng làm điểm học tập hay xếp hạng học sinh.</p>
         </div>
         <h3 style="font-size:15px;margin:10px 0 6px;color:#38bdf8;">1. Hành vi quan sát được trong ca</h3>
         ${indicatorsHtml}
         <h3 style="font-size:15px;margin:10px 0 6px;color:#38bdf8;">2. Kết quả xử lý đơn hàng</h3>
         <div class="card-box"><ul style="margin:0 0 0 18px;padding:0;">${ordersHtml}</ul></div>
+        <div class="card-box"><h3>Hiểu công việc (hai câu kiểm tra riêng)</h3>
+          ${state.knowledgeCheck && state.knowledgeCheck.availableStock > 0 && state.knowledgeCheck.damagedPolicy !== 'unknown' ? `<p>${Number(state.knowledgeCheck.availableStock===14)+Number(state.knowledgeCheck.damagedPolicy==='hold')}/2 câu đúng. Tồn khả dụng = 20 − 6 = 14; hàng hỏng phải cách ly. Đây là kiến thức trong tình huống, không phải đánh giá năng lực nghề.</p>` : '<p>Chưa đủ dữ liệu. Tồn khả dụng = tồn đạt − đã giữ chỗ; hàng hỏng cần cách ly.</p>'}
+          </div>
         <h3 style="font-size:15px;margin:10px 0 6px;color:#38bdf8;">3. Tự đánh giá & Phản tư của bạn</h3>
         <div class="card-box">
           <div>Hứng thú trước ca: <b>${report.selfReported.preInterest ?? 'Bỏ qua'}</b> · Sau ca: <b>${report.selfReported.postInterest ?? '—'}</b></div>

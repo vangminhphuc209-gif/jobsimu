@@ -32,3 +32,14 @@
 - Validation: typecheck, production build, 9/9 Vitest tests (full shift, bounded scores, unsafe/out-of-order/duplicate equipment decisions, insufficient evidence, geometry via Babylon NullEngine), 24 existing assets validated without errors. Existing large Babylon bundle warning remains.
 - Pending: browser desktop 1440px/mobile 360px visual, collision and overflow checks; Chromium executable is missing in this environment. PHP CLI is unavailable, so PHP regression suites were not run. No production backup/deployment attempted.
 - Remaining simulator work: actual vehicle controls/load handling, animated cargo tied to inventory, richer realistic assets and repeated-session validation of any career guidance rubric.
+
+
+## 2026-12-05 — Xe nâng, xác minh nghiệp vụ và hướng dẫn hành trình
+
+- Nhánh `feat/logistics-journey-guidance`, base `eadcf3894eae52f7214a8eb597f69ca482411de9`. PR #22 đã merged; phần ghi nhận ngày 04/12 phía trên là trạng thái lịch sử tại lúc viết.
+- Đã triển khai lái xe nâng, quét/nhận/đặt ba pallet có ID ổn định, đồng bộ tồn kho qua reducer, chống cất hàng trực tiếp từ WMS trong phiên mới. Sửa tầm mắt/canvas focus và hỗ trợ xoay nhìn bằng bàn phím.
+- Máy chủ replay chuỗi nghiệp vụ, kiểm tra quyền/CSRF, retry và hoàn thành idempotent; không tin điểm client. Báo cáo tách điểm nhiệm vụ, hiểu công việc và tự khai. Bản lưu riêng tài khoản, giữ nguyên khóa cũ.
+- Hướng dẫn spotlight dựa vào tiến trình bài thật, tiếp tục bài đầu tiên còn thiếu, không che lúc làm bài; migration tour cộng thêm và revision chống tab cũ ghi đè.
+- Đã đạt: build/typecheck; 14/14 Vitest; 12 suite PHP regression; kiểm thử PHP tour/replay; HTTP toàn ca giả lập và quyền/retry/concurrency; trình duyệt hoàn thành 5 bài đánh giá, responsive 1440/768/360; thao tác xe nâng thật đưa PAL-NB-GOOD đến A01, pause/exit/reload. HTTP replay không thay thế kiểm thử gameplay toàn ca.
+- Chưa merge/deploy. Còn kiểm chứng toàn ca 3D trong một phiên, thiết bị trình diễn và trải nghiệm học sinh. Xe kéo/rơ-moóc động và xuất phần SO-103 chưa triển khai. Không tuyên bố đạt toàn bộ yêu cầu nghiệm thu.
+- Chi tiết kiến trúc, migration/rollback, kịch bản demo và giới hạn: [LOGISTICS_JOURNEY_RELEASE.md](LOGISTICS_JOURNEY_RELEASE.md).

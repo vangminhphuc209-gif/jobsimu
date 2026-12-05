@@ -20,7 +20,7 @@ function applyActions(initial: GameState, actions: GameAction[]): GameState {
 
 describe('Logistics Domain Reducer (Deterministic)', () => {
   it('blocks advancing from briefing before tutorial tasks are done', () => {
-    const s0 = createInitialGameState();
+    const s0 = legacyState();
     const res = reduceSession(s0, { type: 'ADVANCE_PHASE' });
     expect(res.accepted).toBe(false);
     expect(res.state.phase).toBe('briefing');
@@ -28,7 +28,7 @@ describe('Logistics Domain Reducer (Deterministic)', () => {
   });
 
   it('rejects negative or mismatched receiving counts and never mutates inventory on error', () => {
-    let s = applyActions(createInitialGameState(), [
+    let s = applyActions(legacyState(), [
       { type: 'TALK_NPC', npcId: 'supervisor' },
       { type: 'OPEN_WMS' },
       { type: 'SCAN', targetId: 'TEST-SKU-01' },
@@ -45,7 +45,7 @@ describe('Logistics Domain Reducer (Deterministic)', () => {
   });
 
   it('prevents putting damaged goods onto good shelves and keeps hold separate from available', () => {
-    let s = applyActions(createInitialGameState(), [
+    let s = applyActions(legacyState(), [
       { type: 'TALK_NPC', npcId: 'supervisor' },
       { type: 'OPEN_WMS' },
       { type: 'SCAN', targetId: 'TEST-SKU-01' },
@@ -75,7 +75,7 @@ describe('Logistics Domain Reducer (Deterministic)', () => {
   });
 
   it('completes full T0-T7 shift cleanly, prevents double dispatch, and generates evidence-based report', () => {
-    let s = applyActions(createInitialGameState(42), [
+    let s = applyActions(legacyState(42), [
       { type: 'TALK_NPC', npcId: 'supervisor' },
       { type: 'OPEN_WMS' },
       { type: 'SCAN', targetId: 'TEST-SKU-01' },
@@ -149,3 +149,5 @@ describe('Logistics Domain Reducer (Deterministic)', () => {
     expect(report.disclaimer).toContain('KHÔNG phải kết luận đánh giá năng lực');
   });
 });
+
+function legacyState(seed?: number) { const s = createInitialGameState(seed); delete s.transport; return s; }

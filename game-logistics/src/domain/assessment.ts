@@ -74,7 +74,7 @@ export function buildCareerReport(state: GameState): CareerReport {
       evidenceIds: exceptionIds,
       explanation:
         state.orders['SO-103']?.exceptionResolution === 'partial_dispatch'
-          ? 'Đã phát hiện thiếu 1 NB-01 và chọn phương án giao một phần + hẹn bù sau khi trao đổi Quản lý kho.'
+          ? 'Đã phát hiện thiếu 1 NB-01 và đề nghị giao 14 cuốn. Cần xác nhận của quản lý và người nhận; chưa xuất kho.'
           : state.orders['SO-103']?.exceptionResolution === 'hold_order'
             ? 'Đã phát hiện thiếu 1 NB-01 và chọn giữ đơn chờ bổ sung tồn kho.'
             : 'Chưa xử lý xong ngoại lệ đơn SO-103.',
@@ -92,7 +92,7 @@ export function buildCareerReport(state: GameState): CareerReport {
   ];
 
   return {
-    reportVersion: 'logistics-report-v2',
+    reportVersion: 'logistics-report-v3',
     missionScore: buildMissionScore(state),
     disclaimer:
       'Báo cáo này ghi nhận hành vi quan sát được trong một ca mô phỏng ngắn để hỗ trợ học sinh tìm hiểu nghề Vận hành kho & Điều phối đơn hàng. Đây KHÔNG phải kết luận đánh giá năng lực hay phần trăm phù hợp nghề.',
@@ -103,7 +103,7 @@ export function buildCareerReport(state: GameState): CareerReport {
       detail:
         o.id === 'SO-103'
           ? o.exceptionResolution === 'partial_dispatch'
-            ? 'Xử lý ngoại lệ: Giao trước 14 NB-01, hẹn bù 1'
+            ? 'Đề nghị giao 14 NB-01, chờ xác nhận; chưa xuất kho'
             : o.exceptionResolution === 'hold_order'
               ? 'Xử lý ngoại lệ: Giữ đơn chờ nhập bù'
               : 'Đang chờ xử lý ngoại lệ thiếu hàng'
