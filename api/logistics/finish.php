@@ -18,55 +18,21 @@ if ($sessionId === '') {
     logistics_error('Thiếu session_id.', 400, 'MISSING_SESSION_ID');
 }
 
-$pdo = db();
-$stmt = $pdo->prepare('SELECT id, user_id, status, last_seq FROM logistics_sessions WHERE id = ? LIMIT 1');
-$stmt->execute([$sessionId]);
-$session = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if (!$session) {
-    logistics_error('Phiên trải nghiệm không tồn tại.', 404, 'SESSION_NOT_FOUND');
-}
-if ((int)$session['user_id'] !== (int)$u['id']) {
-    logistics_error('Không có quyền kết thúc phiên của người dùng khác.', 403, 'FORBIDDEN');
-}
-
-$cntStmt = $pdo->prepare('SELECT COUNT(*) FROM logistics_events WHERE session_id = ?');
-$cntStmt->execute([$sessionId]);
-$serverEventCount = (int)$cntStmt->fetchColumn();
-
-$summary = $input['client_summary'] ?? [];
-$preSurvey = $input['pre_survey'] ?? null;
-$postSurvey = $input['post_survey'] ?? null;
-$reflection = $input['reflection'] ?? null;
-
-$pdo->beginTransaction();
+$pdo=db();
+require_once dirname(__DIR__,2).'/app/logistics-validator.php';
 try {
-    $rep = $pdo->prepare('REPLACE INTO logistics_reports (session_id, report_version, source_mode, summary_json, pre_survey_json, post_survey_json, reflection_json) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $rep->execute([
-        $sessionId,
-        'logistics-report-v1',
-        'client-reported',
-        json_encode([
-            'server_event_count' => $serverEventCount,
-            'server_last_seq' => (int)$session['last_seq'],
-            'client_summary' => $summary,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-        $preSurvey ? json_encode($preSurvey, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
-        $postSurvey ? json_encode($postSurvey, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
-        $reflection ? json_encode($reflection, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
-    ]);
-
-    $upd = $pdo->prepare("UPDATE logistics_sessions SET status = 'completed', finished_at = NOW() WHERE id = ?");
-    $upd->execute([$sessionId]);
-    $pdo->commit();
-} catch (Throwable $e) {
-    $pdo->rollBack();
-    logistics_error('Không thể lưu báo cáo hoàn thành.', 500, 'DB_ERROR');
-}
-
-logistics_json([
-    'success' => true,
-    'session_id' => $sessionId,
-    'source_mode' => 'client-reported',
-    'server_event_count' => $serverEventCount,
-]);
+    $pdo->beginTransaction();
+    $q=$pdo->prepare('SELECT * FROM logistics_sessions WHERE id=? FOR UPDATE');$q->execute([$sessionId]);$session=$q->fetch();
+    if(!$session||(int)$session['user_id']!==(int)$u['id']){$pdo->rollBack();logistics_error('Không có quyền truy cập phiên.',403,'FORBIDDEN');}
+    $q=$pdo->prepare('SELECT summary_json,source_mode FROM logistics_reports WHERE session_id=?');$q->execute([$sessionId]);$old=$q->fetch();
+    if($session['status']==='completed'&&$old){$pdo->commit();logistics_json(['success'=>true,'session_id'=>$sessionId,'source_mode'=>$old['source_mode'],'report'=>json_decode($old['summary_json'],true)]);}
+    logistics_check($session['status']==='active'&&$session['scenario_version']==='logistics-v1.1','Unsupported or closed session');
+    logistics_check((int)($input['last_seq']??-1)===(int)$session['last_seq'],'Events not fully synchronized');
+    $q=$pdo->prepare('SELECT seq,event_type,payload_json FROM logistics_events WHERE session_id=? ORDER BY seq');$q->execute([$sessionId]);
+    $state=logistics_replay_events($q->fetchAll());$report=logistics_verified_report($state);
+    $q=$pdo->prepare('INSERT INTO logistics_reports(session_id,report_version,source_mode,summary_json,pre_survey_json,post_survey_json,reflection_json) VALUES(?,?,?,?,?,?,?)');
+    $q->execute([$sessionId,'logistics-report-v3','server-validated',json_encode($report),json_encode($state['pre']),json_encode($state['post']),json_encode($state['reflection'])]);
+    $pdo->prepare("UPDATE logistics_sessions SET status='completed',finished_at=NOW() WHERE id=?")->execute([$sessionId]);$pdo->commit();
+    logistics_json(['success'=>true,'session_id'=>$sessionId,'source_mode'=>'server-validated','report'=>$report]);
+} catch(DomainException $e) {if($pdo->inTransaction())$pdo->rollBack();logistics_error($e->getMessage(),409,'INCOMPLETE_SESSION');}
+catch(Throwable $e) {if($pdo->inTransaction())$pdo->rollBack();logistics_error('Không thể lưu báo cáo hoàn thành.',500,'DB_ERROR');}

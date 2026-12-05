@@ -28,7 +28,8 @@ function logistics_require_user(): array {
 
 function logistics_require_csrf(): void {
     $headers = function_exists('getallheaders') ? getallheaders() : [];
-    $token = $headers['X-CSRF-Token'] ?? $headers['x-csrf-token'] ?? ($_POST['csrf'] ?? '');
+    $normalized = array_change_key_case($headers, CASE_LOWER);
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $normalized['x-csrf-token'] ?? ($_POST['csrf'] ?? '');
     $sessionToken = $_SESSION['csrf'] ?? '';
     if (!$sessionToken || !$token || !hash_equals((string)$sessionToken, (string)$token)) {
         logistics_error('CSRF token không hợp lệ.', 403, 'CSRF_INVALID');
@@ -36,7 +37,7 @@ function logistics_require_csrf(): void {
 }
 
 function logistics_read_json(int $maxBytes = 65536): array {
-    $raw = file_get_contents('php://input');
+    $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
     if ($raw === false || strlen($raw) > $maxBytes) {
         logistics_error('Payload vượt quá giới hạn cho phép.', 413, 'PAYLOAD_TOO_LARGE');
     }

@@ -13,7 +13,8 @@ if (!logistics_tables_ready()) {
 }
 
 $input = logistics_read_json(4096);
-$scenarioVersion = substr((string)($input['scenario_version'] ?? 'logistics-v1.0'), 0, 32);
+$scenarioVersion = (string)($input['scenario_version'] ?? '');
+if ($scenarioVersion !== 'logistics-v1.1') logistics_error('Phiên bản ca làm việc không được hỗ trợ.',409,'VERSION_MISMATCH');
 $seed = max(1, (int)($input['seed'] ?? 20261201));
 
 $bytes = random_bytes(16);

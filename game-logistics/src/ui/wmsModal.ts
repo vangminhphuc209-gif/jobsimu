@@ -168,7 +168,7 @@ export function renderWmsContent(
           }
         } else {
           packHtml = o.exceptionResolution
-            ? `<span class="badge badge-warn">Ngoại lệ: ${o.exceptionResolution === 'partial_dispatch' ? 'Giao 14, hẹn bù 1' : 'Giữ đơn chờ bổ sung'}</span>`
+            ? `<span class="badge badge-warn">Ngoại lệ: ${o.exceptionResolution === 'partial_dispatch' ? 'Đề nghị giao 14, chưa xuất kho' : 'Giữ đơn chờ bổ sung'}</span>`
             : `<span class="badge badge-err">Cần kiểm tra tồn kho ở tab Ngoại lệ (tồn NB-01 chỉ còn ${getAvailableQty(state, 'NB-01')}/15)</span>`;
         }
 
@@ -197,10 +197,10 @@ export function renderWmsContent(
         <p style="margin:6px 0;color:#cbd5e1;">Đơn SO-103 yêu cầu <b>15 NB-01</b>. Tồn khả dụng hiện tại: <b>${availNb} NB-01</b> (thiếu 1 cuốn do 1 cuốn lỗi đã cách ly ở HOLD-01).</p>
         ${!so103.exceptionReason ? `<button class="btn btn-warn" id="btn-rep-exc">Ghi nhận báo cáo thiếu hàng SO-103</button>` : `<p class="badge badge-warn">Đã báo cáo: ${so103.exceptionReason}</p>`}
         <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary" id="btn-res-partial">Phương án A: Giao trước 14 cuốn, hẹn bù 1 cuốn</button>
+          <button class="btn btn-primary" id="btn-res-partial">Phương án A: Đề nghị giao 14 cuốn, chờ người nhận xác nhận</button>
           <button class="btn" id="btn-res-hold">Phương án B: Giữ toàn bộ đơn SO-103 chờ nhập bù</button>
         </div>
-        ${so103.exceptionResolution ? `<p style="margin-top:8px;color:#34d399;">✅ Đã chốt phương án: <b>${so103.exceptionResolution === 'partial_dispatch' ? 'Giao một phần 14 cuốn' : 'Giữ đơn chờ bổ sung'}</b></p>` : ''}
+        ${so103.exceptionResolution ? `<p style="margin-top:8px;color:#34d399;">✅ Đã chốt phương án: <b>${so103.exceptionResolution === 'partial_dispatch' ? 'Đề nghị giao 14 cuốn (chưa xuất kho)' : 'Giữ đơn chờ bổ sung'}</b></p>` : ''}
       </div>
       <div class="card-box">
         <strong>2. Bàn giao xuất kho tại OUT-01 (Giai đoạn T6)</strong>
@@ -216,6 +216,10 @@ export function renderWmsContent(
     `;
   }
 
+  if (state.transport && activeTab === 'receiving') {
+    bodyHtml = bodyHtml.replace(/<button([^>]*id="btn-put-[^>]+)>.*?<\/button>/g, '<span class="badge badge-warn">Dùng xe nâng → ô đích</span>');
+    bodyHtml += '<p>Quét nhãn pallet ở khu nhập bằng E. Xe nâng: E vào/ra, WASD lái, R/F nâng hạ, G nhận/đặt. Các ô sàn A01, B01, HOLD-01 là đích lưu kho.</p>';
+  }
   container.innerHTML = `
     <div class="modal-card">
       <div class="modal-head">

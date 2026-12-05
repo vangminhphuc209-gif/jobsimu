@@ -1080,15 +1080,12 @@ function assessment_render_single_result(int $userId, string $type, ?int $assess
     $studentReflection = assessment_get_student_reflection($userId, $type);
 
     // Determine the next step in the journey
-    $journeyOrder = ['holland', 'big5', 'caas', 'mbti', 'eq'];
-    $currentIndex = array_search($type, $journeyOrder, true);
-    $nextStepKey = ($currentIndex !== false && isset($journeyOrder[$currentIndex + 1])) ? $journeyOrder[$currentIndex + 1] : null;
-    $nextStepInfo = $nextStepKey ? ($steps[$nextStepKey] ?? null) : null;
+    $nextStepInfo = $progress['next_step'] ?? null;
 
     $pageTitle = 'Kết quả ' . $step['short_name'] . ' (' . $step['step_number'] . '/5)';
     require __DIR__ . '/header.php';
     ?>
-    <section class="page-head bg-slate-900 text-white py-8">
+    <section data-tour="assessment-result" class="page-head bg-slate-900 text-white py-8">
         <div class="container">
             <nav class="breadcrumb mb-3 text-slate-300 text-xs flex items-center justify-between" aria-label="Đường dẫn trang">
                 <div>
@@ -1122,7 +1119,7 @@ function assessment_render_single_result(int $userId, string $type, ?int $assess
                             Xem Báo cáo tổng hợp 5 bài →
                         </a>
                     <?php elseif ($nextStepInfo): ?>
-                        <a class="btn btn-primary btn-sm" href="<?=url('index.php?page=' . $nextStepInfo['route'])?>">
+                        <a class="btn btn-primary btn-sm" data-tour="assessment-next" href="<?=url('index.php?page=' . $nextStepInfo['route'])?>">
                             Làm tiếp Bài <?=$nextStepInfo['step_number']?>: <?=e($nextStepInfo['short_name'])?> →
                         </a>
                     <?php endif; ?>
@@ -1526,7 +1523,7 @@ function assessment_render_single_result(int $userId, string $type, ?int $assess
                             Mở Báo cáo tổng hợp 5 bài →
                         </a>
                     <?php elseif ($nextStepInfo): ?>
-                        <a class="btn btn-primary btn-lg whitespace-nowrap shadow-md" href="<?=url('index.php?page=' . $nextStepInfo['route'])?>">
+                        <a class="btn btn-primary btn-lg whitespace-nowrap shadow-md" data-tour="assessment-next" href="<?=url('index.php?page=' . $nextStepInfo['route'])?>">
                             Bắt đầu Bài <?=$nextStepInfo['step_number']?>: <?=e($nextStepInfo['short_name'])?> →
                         </a>
                     <?php else: ?>

@@ -11,6 +11,11 @@ export class PlayerController {
   private canvas: HTMLCanvasElement;
   private scene: Scene;
   private paused = true;
+  private driving = false;
+  private lookKeys = new Set<string>();
+  private keyDown = (e: KeyboardEvent) => { if (!this.paused && !this.driving) this.lookKeys.add(e.code); };
+  private keyUp = (e: KeyboardEvent) => this.lookKeys.delete(e.code);
+  private clearKeys = () => this.lookKeys.clear();
   private pointerLocked = false;
   private settings: PlayerSettings = { sensitivity: 1.0, reducedMotion: false };
   private mobileMove = { x: 0, y: 0 };
@@ -37,7 +42,8 @@ export class PlayerController {
     this.camera.checkCollisions = true;
     this.camera.applyGravity = true;
     this.camera.ellipsoid = new Vector3(0.42, 0.85, 0.42);
-    this.camera.ellipsoidOffset = new Vector3(0, -0.8, 0);
+    // Babylon subtracts ellipsoid.y before adding offset: 1.65 - .85 + .05 - .85 = 0.
+    this.camera.ellipsoidOffset = new Vector3(0, 0.05, 0);
 
     // WASD + Arrow keys
     this.camera.keysUp = [87, 38];
@@ -48,6 +54,7 @@ export class PlayerController {
     this.camera.attachControl(canvas, true);
 
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
+    window.addEventListener('keydown', this.keyDown); window.addEventListener('keyup', this.keyUp); window.addEventListener('blur', this.clearKeys);
     scene.onBeforeRenderObservable.add(this.updateFrame);
   }
 
@@ -56,8 +63,11 @@ export class PlayerController {
   };
 
   private updateFrame = (): void => {
-    if (this.paused) return;
+    if (this.paused || this.driving) return;
 
+    const dt = Math.min(this.scene.getEngine().getDeltaTime()/1000, .1);
+    this.camera.rotation.y += (Number(this.lookKeys.has('KeyC')) - Number(this.lookKeys.has('KeyQ'))) * dt * 1.6;
+    this.camera.rotation.x = Math.max(-1.25, Math.min(1.25, this.camera.rotation.x + (Number(this.lookKeys.has('KeyK')) - Number(this.lookKeys.has('KeyI'))) * dt));
     // Mobile virtual joystick movement
     if (Math.abs(this.mobileMove.x) > 0.05 || Math.abs(this.mobileMove.y) > 0.05) {
       const forward = this.camera.getDirection(Vector3.Forward());
@@ -81,7 +91,11 @@ export class PlayerController {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (paused) {
+    if (paused || this.driving) {
+      this.camera.cameraDirection.setAll(0);
+      this.camera.cameraRotation.setAll(0);
+      this.mobileMove = {x:0,y:0};
+      this.lookKeys.clear();
       this.camera.detachControl();
       this.exitPointerLock();
     } else {
@@ -89,8 +103,15 @@ export class PlayerController {
     }
   }
 
+  setDriving(driving: boolean): void {
+    this.driving = driving;
+    this.camera.applyGravity = !driving;
+    this.camera.checkCollisions = !driving;
+    this.setPaused(this.paused);
+  }
+
   requestPointerLock(): void {
-    if (this.paused) return;
+    if (this.paused || this.driving) return;
     if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
       try {
         this.canvas.requestPointerLock();
@@ -120,7 +141,7 @@ export class PlayerController {
   }
 
   rotateByDelta(dx: number, dy: number): void {
-    if (this.paused) return;
+    if (this.paused || this.driving) return;
     const factor = 0.0025 * this.settings.sensitivity;
     this.camera.rotation.y += dx * factor;
     this.camera.rotation.x = Math.max(-1.25, Math.min(1.25, this.camera.rotation.x + dy * factor));
@@ -138,6 +159,7 @@ export class PlayerController {
   }
 
   dispose(): void {
+    window.removeEventListener('keydown', this.keyDown); window.removeEventListener('keyup', this.keyUp); window.removeEventListener('blur', this.clearKeys);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     this.scene.onBeforeRenderObservable.removeCallback(this.updateFrame);
     this.exitPointerLock();

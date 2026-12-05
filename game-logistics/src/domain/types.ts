@@ -1,3 +1,4 @@
+import type { TransportState } from './transport';
 export type Phase =
   | 'briefing'
   | 'receiving'
@@ -53,6 +54,7 @@ export interface OrderRecord {
   labelPrinted?: boolean;
   exceptionReason?: string;
   exceptionResolution?: 'hold_order' | 'partial_dispatch';
+  proposedQty?: Record<string, number>;
   dispatchedQty?: Record<string, number>;
 }
 
@@ -109,6 +111,8 @@ export interface BehaviorMetrics {
 }
 
 export interface GameState {
+  syncEvents?: {seq:number;type:string;payload:Record<string,unknown>}[];
+  transport?: TransportState;
   version: string;
   seed: number;
   phase: Phase;
@@ -128,12 +132,18 @@ export interface GameState {
   metrics: BehaviorMetrics;
   preSurvey: SurveyAnswers | null;
   postSurvey: SurveyAnswers | null;
+  knowledgeCheck?: {availableStock:number;damagedPolicy:string};
   reflection: ReflectionAnswers | null;
   startedAt: number;
   completedAt: number | null;
 }
 
 export type GameAction =
+  | { type: 'FORKLIFT_ENTER' }
+  | { type: 'FORKLIFT_EXIT' }
+  | { type: 'PALLET_LOAD'; palletId: string }
+  | { type: 'PALLET_DROP'; palletId: string }
+  | { type: 'PALLET_SCAN'; palletId: string }
   | { type: 'SUBMIT_PRE_SURVEY'; answers: SurveyAnswers }
   | { type: 'TALK_NPC'; npcId: string }
   | { type: 'EQUIPMENT_DECISION'; equipment: 'forklift' | 'tug'; step: 'inspect' | 'plan' | 'release'; choice: string }
@@ -148,7 +158,7 @@ export type GameAction =
   | { type: 'DISPATCH_ORDER'; orderId: string; locationId: LocationId }
   | { type: 'USE_HINT'; phase: Phase; level: number }
   | { type: 'ADVANCE_PHASE'; assisted?: boolean }
-  | { type: 'SUBMIT_POST_AND_REFLECTION'; postSurvey: SurveyAnswers; reflection: ReflectionAnswers };
+  | { type: 'SUBMIT_POST_AND_REFLECTION'; knowledgeCheck?: {availableStock:number;damagedPolicy:string}; postSurvey: SurveyAnswers; reflection: ReflectionAnswers };
 
 export interface ReducerResult {
   state: GameState;

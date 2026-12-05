@@ -1,3 +1,4 @@
+import { PALLETS, transportError } from './transport';
 import { EQUIPMENT_TASKS, equipmentProgress } from './equipment';
 import { getAvailableQty } from './scenarioData';
 import { GameAction, GameState, Phase, ReducerResult, SkuId } from './types';
@@ -20,7 +21,7 @@ function reject(state: GameState, actionType: string, reason: string): ReducerRe
 
 function recordEvidence(state: GameState, type: string, summary: string): void {
   state.evidence.push({
-    id: `EV-${state.seq}`,
+    id: `EV-${state.seq}-${state.evidence.length}`,
     seq: state.seq,
     phase: state.phase,
     type,
@@ -57,6 +58,7 @@ export function canAdvanceFromPhase(state: GameState): { ok: boolean; reason: st
     case 'putaway': {
       const nb = state.receivingManifest['NB-01'];
       const bt = state.receivingManifest['BT-02'];
+      if (state.transport?.vehicle.occupied) return {ok:false,reason:'Hãy hạ càng và rời xe trước khi chuyển công đoạn.',nextPhase:'picking'};
       if (!nb.putawayDone || !nb.holdMoved || !bt.putawayDone) {
         return {
           ok: false,
@@ -133,7 +135,42 @@ export function canAdvanceFromPhase(state: GameState): { ok: boolean; reason: st
 }
 
 export function reduceSession(state: GameState, action: GameAction): ReducerResult {
+  if (state.phase === 'completed') return reject(state, action.type, 'Ca đã kết thúc. Hãy bắt đầu ca mới.');
   switch (action.type) {
+    case 'FORKLIFT_ENTER':
+    case 'FORKLIFT_EXIT': {
+      if (!state.transport || !['briefing','putaway'].includes(state.phase)) return reject(state, action.type, 'Luyện lái ở đầu ca hoặc vận chuyển ở bước Lưu kho.');
+      const entering = action.type === 'FORKLIFT_ENTER';
+      if (state.transport.vehicle.occupied === entering) return reject(state, action.type, 'Chế độ điều khiển đã được chuyển.');
+      if (!entering && state.transport.vehicle.forkHeight > .3) return reject(state, action.type, 'Hạ càng trước khi rời xe.');
+      const next=cloneState(state); next.seq++; next.transport!.vehicle.occupied=entering;
+      return {state:next,accepted:true,message:entering?'Đã vào xe. WASD lái · R/F nâng hạ · G nhận/đặt · E rời xe.':'Đã rời xe an toàn.',event:{type:action.type,payload:{}}};
+    }
+    case 'PALLET_SCAN': {
+      const p=state.transport?.pallets[action.palletId];
+      if(!p || p.location!=='receiving' || state.transport?.vehicle.occupied) return reject(state,action.type,'Hãy đi bộ tới nhãn pallet tại khu nhập.');
+      const next=cloneState(state);next.seq++;next.transport!.pallets[action.palletId].scanned=true;next.metrics.scansPerformed++;
+      recordEvidence(next,'PALLET_SCAN',`Quét nhãn ${action.palletId}.`);
+      return {state:next,accepted:true,message:'Đã quét nhãn. Đối chiếu số lượng trên WMS trước khi chuyển hàng.',event:{type:action.type,payload:{palletId:action.palletId}}};
+    }
+    case 'PALLET_LOAD':
+    case 'PALLET_DROP': {
+      const error=transportError(state,action.type==='PALLET_LOAD'?'load':'drop',action.palletId);
+      if(error)return reject(state,action.type,error);
+      const p=PALLETS.find(p=>p.id===action.palletId)!;
+      let next=cloneState(state);
+      if(action.type==='PALLET_DROP') {
+        // The existing inventory reducer remains the single writer of stock counts.
+        const legacy={...next,transport:undefined};
+        const result=reduceSession(legacy,{type:'PUTAWAY',sku:p.sku,qty:p.qty,locationId:p.destination,isHold:p.hold});
+        if(!result.accepted)return reject(state,action.type,result.message);
+        next={...result.state,transport:next.transport};
+        next.transport!.pallets[p.id].location='stored';next.transport!.vehicle.load=null;
+      } else { next.seq++;next.transport!.pallets[p.id].location='forklift';next.transport!.vehicle.load=p.id; }
+      recordEvidence(next,action.type,`${action.type==='PALLET_LOAD'?'Nhận':'Đặt'} ${p.id} → ${p.destination}.`);
+      return {state:next,accepted:true,message:action.type==='PALLET_LOAD'?`Đã nhận ${p.id}. Đích: ${p.destination}.`:`Đã đặt đúng ${p.destination}; WMS đã cập nhật.`,event:{type:action.type,payload:{palletId:p.id,pose:{...state.transport!.vehicle}}}};
+    }
+
     case 'EQUIPMENT_DECISION': {
       const task = EQUIPMENT_TASKS[action.equipment];
       if (!task || state.phase !== task.phase) return reject(state, action.type, 'Hãy thực hiện thiết bị trong đúng công đoạn: xe nâng ở Lưu kho, xe kéo ở Xuất hàng.');
@@ -192,7 +229,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
       next.seq += 1;
       next.metrics.scansPerformed += 1;
       next.lastScannedTarget = action.targetId;
-      if (next.phase === 'briefing') {
+      if (next.phase === 'briefing' && action.targetId === 'TEST-SKU-01') {
         next.tutorialFlags.testScanned = true;
       }
       recordEvidence(next, 'SCAN', `Quét mã ${action.targetId}${action.sku ? ` (${action.sku})` : ''}.`);
@@ -246,6 +283,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
     }
 
     case 'PUTAWAY': {
+      if (state.transport) return reject(state, action.type, 'Hãy quét nhãn và dùng xe nâng đưa pallet vào ô đích. WMS cập nhật sau khi đặt hàng.');
       if (state.phase !== 'putaway') {
         return reject(state, action.type, 'Chỉ có thể lưu kho sau khi hoàn thành kiểm đếm nhập hàng (T2).');
       }
@@ -377,7 +415,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
         return reject(state, action.type, 'Chỉ xử lý ngoại lệ ở giai đoạn T5.');
       }
       const order = state.orders[action.orderId];
-      if (!order) return reject(state, action.type, 'Đơn hàng không tồn tại.');
+      if (action.orderId !== 'SO-103' || !order || order.exceptionReason) return reject(state, action.type, 'Chỉ báo cáo sai lệch SO-103 một lần.');
       const next = cloneState(state);
       next.seq += 1;
       next.orders[action.orderId].status = 'exception';
@@ -393,6 +431,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
     }
 
     case 'RESOLVE_EXCEPTION': {
+      if (!['hold_order', 'partial_dispatch'].includes(action.resolution)) return reject(state, action.type, 'Phương án không hợp lệ.');
       if (!state.orders[action.orderId]?.exceptionReason || state.orders[action.orderId]?.exceptionResolution) return reject(state, action.type, 'Cần báo cáo ngoại lệ trước; mỗi đơn chỉ xác nhận một phương án.');
       if (state.phase !== 'exception') {
         return reject(state, action.type, 'Chỉ xử lý ngoại lệ ở giai đoạn T5.');
@@ -405,17 +444,17 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
       next.orders[action.orderId].exceptionResolution = action.resolution;
       if (action.resolution === 'partial_dispatch') {
         const avail = getAvailableQty(next, 'NB-01');
-        next.orders[action.orderId].dispatchedQty = { 'NB-01': avail };
+        next.orders[action.orderId].proposedQty = { 'NB-01': avail };
       }
       recordEvidence(
         next,
         'RESOLVE_EXCEPTION',
-        `Quyết định xử lý ${action.orderId}: ${action.resolution === 'hold_order' ? 'Giữ đơn chờ nhập bù' : 'Giao một phần 14 cuốn và hẹn bù 1 cuốn'}.`
+        `Quyết định xử lý ${action.orderId}: ${action.resolution === 'hold_order' ? 'Giữ đơn chờ nhập bù' : 'Đề nghị giao 14 cuốn, chờ xác nhận người nhận; chưa xuất kho'}.`
       );
       return {
         state: next,
         accepted: true,
-        message: 'Đã lưu phương án xử lý ngoại lệ sau khi trao đổi với Quản lý kho.',
+        message: 'Đã lưu phương án. Đề nghị giao một phần cần quản lý và người nhận xác nhận trước khi xuất kho.',
         event: { type: action.type, payload: { orderId: action.orderId, resolution: action.resolution } },
       };
     }
@@ -497,6 +536,7 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
       const next = cloneState(state);
       next.seq += 1;
       next.postSurvey = action.postSurvey;
+      next.knowledgeCheck = action.knowledgeCheck;
       next.reflection = action.reflection;
       next.phase = 'completed';
       next.completedAt = Date.now();

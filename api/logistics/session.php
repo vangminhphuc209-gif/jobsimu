@@ -22,6 +22,7 @@ $history = $histStmt->fetchAll(PDO::FETCH_ASSOC);
 logistics_json([
     'success' => true,
     'csrf_token' => csrf_token(),
+    'user_id' => (int)$u['id'],
     'active_session' => $active,
     'history' => $history,
 ]);
