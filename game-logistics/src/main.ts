@@ -498,6 +498,33 @@ async function bootstrap(): Promise<void> {
       modal:activeModal, fps:engine.getFps(), frameTimeMs:engine.getDeltaTime()
     })});
   }
+
+  if (import.meta.env.DEV) {
+    // Strictly read-only telemetry for local E2E/Visual Tester; tree-shaken out of production dist/.
+    (window as unknown as Record<string, unknown>).__GAME_READONLY_TELEMETRY__ = () => ({
+      position: {
+        x: Number(player.camera.position.x.toFixed(3)),
+        y: Number(player.camera.position.y.toFixed(3)),
+        z: Number(player.camera.position.z.toFixed(3)),
+      },
+      rotation: {
+        yaw: Number(player.camera.rotation.y.toFixed(4)),
+        pitch: Number(player.camera.rotation.x.toFixed(4)),
+      },
+      pointerLocked: player.isPointerLocked(),
+      fps: Math.round(engine.getFps()),
+      phase: state.phase,
+      activeModal,
+      interactTarget: currentTarget
+        ? {
+            id: currentTarget.interactId,
+            label: currentTarget.interactLabel,
+            kind: currentTarget.interactKind,
+          }
+        : null,
+    });
+  }
+
   updateHud();
   openStartModal();
 

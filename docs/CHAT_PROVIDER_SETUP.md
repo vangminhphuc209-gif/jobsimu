@@ -1,23 +1,50 @@
-# Groq → Cloudflare: cấu hình chatbot
+# Cấu hình và chẩn đoán Trợ lý La Bàn
 
-Bản tích hợp dùng biến môi trường phía server. Không ghi key vào Git, JavaScript hoặc gửi trong hội thoại. Thu hồi hai key đã chia sẻ và tạo lại trước khi sử dụng.
+Chat dùng Groq chính và Cloudflare Workers AI dự phòng. Cấu hình OpenAI cho báo cáo đánh giá là luồng riêng, không thay thế cấu hình chatbot này.
 
-Đặt trong cấu hình môi trường PHP-FPM/Apache/container (hoặc biến môi trường shell trước khi chạy PHP server):
+## Nguồn cấu hình
 
-```dotenv
-GROQ_API_KEY=your_new_groq_key
-CLOUDFLARE_API_TOKEN=your_new_cloudflare_token
-CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+`app/bootstrap.php` nạp `.env`. Bộ đọc provider ưu tiên biến môi trường, `$_ENV`, `$_SERVER`, `config.php` trong mục `ai`, rồi bảng `settings`. Khóa đang có trong `.env` hoặc `config.php` có thể che khóa mới lưu qua Admin; kiểm tra nhãn nguồn cấu hình trước khi thay khóa.
+
+Các tên cấu hình:
+
+- `GROQ_API_KEY`, `GROQ_MODEL` (mặc định `openai/gpt-oss-120b`).
+- `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_MODEL` (mặc định `@cf/meta/llama-3.1-8b-instruct-fp8-fast`). Account ID chuẩn là 32 ký tự hex.
+- PHP cần cURL, mbstring, kết nối DNS/HTTPS tới API và cơ sở dữ liệu cho ứng dụng.
+
+Không đưa khóa vào JavaScript, URL, Git hoặc log. Không thay `.env`/`config.php` production bằng file local khi cập nhật code.
+
+## Kiểm tra
+
+Trong **Admin → Trợ lý La Bàn**, chạy kiểm tra từng nhà cung cấp. Kiểm tra dùng cùng tham số với chat và chỉ thành công khi có nội dung trả lời hợp lệ. Lịch sử yêu cầu hiển thị kết quả riêng của cả hai nhà cung cấp, kể cả khi dự phòng thành công.
+
+Có thể tự động chẩn đoán bằng CLI trên đúng hosting:
+
+```bash
+php scripts/diagnose-chat.php
+php scripts/diagnose-chat.php --live
 ```
 
-Ứng dụng đọc `getenv`, không tự tải file .env. PHP cần extension curl và mbstring. Khởi động lại dịch vụ PHP sau khi đổi môi trường. Không nhập key Groq vào ô OpenAI trong admin.
+Lệnh đầu chỉ đọc cấu hình; `--live` gửi một câu kiểm tra ngắn tới mỗi provider đã cấu hình và có thể sử dụng hạn mức API. Không chạy migration, không reset cooldown, không xuất khóa hay nội dung phản hồi upstream. `configuration_complete=false` nghĩa là chưa đọc được cấu hình từ database; không được coi đó là bằng chứng thiếu cấu hình trên hosting khác. Mã thoát `0`: có provider cấu hình (hoặc phản hồi hợp lệ khi `--live`); `1`: không có; `2`: thiếu file cấu hình.
 
-Groq dùng openai/gpt-oss-120b, Cloudflare dùng @cf/meta/llama-3.1-8b-instruct-fp8-fast. Account ID Cloudflare phải là 32 ký tự hex; nếu sai, kết nối Cloudflare không được bật.
+Các nhóm lỗi: `dns_error`, `connection_error`, `tls_error`, `curl_missing`, `auth_error`, `quota_exceeded`, `invalid_request`, `resource_not_found`, `invalid_response`, `timeout`, `server_error`, `circuit_breaker_active`. `quota_exceeded` phía provider khác với hạn mức câu hỏi/ngày của website.
 
-Khi có ít nhất một cấu hình hợp lệ, chat dùng hai nhà cung cấp theo thứ tự, không chuyển sang OpenAI. Nếu chưa có cấu hình nào, giữ hành vi OpenAI/dự phòng cũ. Không sửa AI chấm bài đánh giá: tích hợp này chỉ dành cho chat.
+## Hành vi dự phòng
 
-Một lần thử mỗi nhà cung cấp; timeout tối đa 18 giây mỗi lần, khoảng 36 giây tổng network. Chuyển khi 429, timeout, 401/402/408 hoặc lỗi máy chủ. Không chuyển khi request sai hoặc có refusal/content_filter. Khi cả hai lỗi, hiện thông báo rõ, không giả câu trả lời AI. Một lượt chat vẫn tính một lượt trong quota học sinh.
+Mỗi provider được thử tối đa một lần trong một yêu cầu; timeout tối đa 18 giây/provider. Chuyển sang dự phòng khi phản hồi rỗng, 401/402/408/429, lỗi kết nối hoặc lỗi máy chủ. Giữ dừng ở HTTP 403, lỗi request và refusal/content_filter theo chính sách bảo thủ của dự án. Cooldown áp dụng cho lỗi tạm thời, có nút reset trong Admin.
 
-Đây là bản failover cơ bản: chưa có circuit breaker/cooldown dùng chung toàn server, dashboard lỗi nhà cung cấp hoặc health check riêng trong admin. HTTP 403 dừng chuỗi để tránh chuyển nhà cung cấp khi có chặn chính sách; admin cần kiểm tra quyền token. Không cam kết model miễn phí vô hạn; quota áp dụng theo tài khoản dịch vụ.
+`reasoning_effort=low` chỉ được thêm cho hai model GPT-OSS được cấu hình hỗ trợ; các model Groq khác dùng mặc định của API. Health check không dùng giới hạn 20 token như trước vì có thể nhận phản hồi rỗng ở model reasoning.
 
-Chạy `php tests/chat-providers-test.php` để kiểm thử bằng transport giả. Chạy luồng HTTP hiện có để hồi quy. Chưa xác minh API live; cần thử với key mới trên máy chủ. Nguồn endpoint: https://console.groq.com/docs/openai và https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/ .
+Khi AI chưa khả dụng, widget hiển thị lỗi có nút thử lại; không đưa lỗi vào lịch sử câu trả lời AI, không nhân đôi câu hỏi khi retry và không lặp câu hỏi hiện tại trong payload lịch sử. Website vẫn đếm yêu cầu theo cơ chế hạn mức hiện có.
+
+## Kiểm thử offline
+
+```bash
+php tests/chat-providers-test.php
+php tests/may-chat-test.php
+node tests/may-chatbot-client-test.cjs
+```
+
+Bộ test chat PHP dùng thư mục tạm riêng, không phụ thuộc database và không thay cooldown/quota của ứng dụng thật. Kiểm thử client dùng DOM giả để kiểm tra hành vi; không thay cho kiểm thử trực quan desktop/mobile trên trình duyệt.
+
+Tham khảo: [Groq reasoning](https://console.groq.com/docs/reasoning), [Cloudflare OpenAI compatibility](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/).

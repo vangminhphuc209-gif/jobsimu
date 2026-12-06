@@ -94,6 +94,21 @@ function may_log_telemetry(array $entry): void {
         'error' => mb_substr((string)($entry['error'] ?? ''), 0, 200)
     ];
 
+    $sanitized['attempts'] = [];
+    foreach (array_slice((array)($entry['attempts'] ?? []), 0, 2) as $attempt) {
+        if (!is_array($attempt)) continue;
+        $provider = (string)($attempt['provider'] ?? '');
+        $reason = (string)($attempt['reason'] ?? '');
+        if (!in_array($provider, ['groq', 'cloudflare'], true)) continue;
+        if (!in_array($reason, ['', 'refused', 'unconfigured', 'curl_missing', 'dns_error', 'connection_error', 'tls_error', 'timeout', 'auth_error', 'quota_exceeded', 'resource_not_found', 'invalid_request', 'server_error', 'invalid_response', 'circuit_breaker_active'], true)) $reason = 'invalid_response';
+        $sanitized['attempts'][] = [
+            'provider' => $provider,
+            'http_status' => (int)($attempt['http_status'] ?? 0),
+            'curl_errno' => (int)($attempt['curl_errno'] ?? 0),
+            'reason' => $reason,
+        ];
+    }
+
     $line = json_encode($sanitized, JSON_UNESCAPED_UNICODE) . "\n";
     @file_put_contents($file, $line, FILE_APPEND | LOCK_EX);
 }

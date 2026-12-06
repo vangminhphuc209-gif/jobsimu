@@ -24,6 +24,7 @@ $isPlanActive = in_array($navCurrentPage, ['plan', 'plan-share', 'ai-roadmap', '
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?=url('assets/css/app.css')?>">
+  <link rel="stylesheet" href="<?=url('assets/css/guided-tour.css')?>">
 </head>
 <body>
   <!-- Skip link for keyboard accessibility -->
@@ -233,6 +234,7 @@ $useJourney4StepNav = function_exists('journey_feature_enabled') && journey_feat
       <!-- Right Action Area -->
       <div class="nav-actions">
         <?php if ($me): ?>
+          <button type="button" class="tour-header-btn" data-tour-open="1">Hướng dẫn sử dụng</button>
           <!-- Logged In Account Dropdown -->
           <div class="nav-item account-menu-item">
             <button type="button" class="account-btn" aria-expanded="false" aria-haspopup="true" aria-controls="menu-account" aria-label="Menu tài khoản của <?=e($me['name'])?>">

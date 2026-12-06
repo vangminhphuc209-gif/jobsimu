@@ -133,8 +133,9 @@ require ROOT_PATH . '/app/header.php';
 </section>
 
 <div class="container py-8 space-y-8">
+  <?php require_once ROOT_PATH . '/app/assessment-feedback.php'; require_once ROOT_PATH . '/app/guided-tour.php'; echo guided_tour_render_persistent_bar((int)$me['id']); ?>
   <!-- Next Recommended Action Card -->
-  <div class="card p-6 bg-gradient-to-r from-purple-50/80 to-indigo-50/80 border border-purple-200/80">
+  <div class="card p-6 bg-gradient-to-r from-purple-50/80 to-indigo-50/80 border border-purple-200/80" data-tour="home-start">
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div>
         <span class="text-xs font-bold text-brand-700 uppercase tracking-wide flex items-center gap-1.5 mb-1">

@@ -171,6 +171,7 @@ may_log_telemetry([
     'http_status' => $httpStatus,
     'status' => ($providerModel === 'unavailable' ? 'fallback' : 'completed'),
     'fallback_reason' => $fallbackReason,
+    'attempts' => $response['attempts'] ?? [],
     'error' => ($providerModel === 'unavailable' ? ($fallbackReason ?: 'All providers unavailable') : '')
 ]);
 

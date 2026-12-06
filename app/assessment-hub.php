@@ -221,6 +221,13 @@ require __DIR__.'/header.php';
         'icon' => '🪞'
       ]
     ] as $card): ?>
+      <?php
+        static $markedNextTour = false;
+        $isFirstUndone = !$markedNextTour && empty($card['done']) && ($card['route'] ?? '') !== 'soka-mirror';
+        if ($isFirstUndone) {
+            $markedNextTour = true;
+        }
+      ?>
       <div class="card p-5 flex flex-col justify-between hover:border-brand-300 transition-all">
         <div>
           <div class="flex items-start justify-between gap-2 mb-3">
@@ -249,7 +256,7 @@ require __DIR__.'/header.php';
                 Xem kết quả →
               </a>
             <?php endif; ?>
-            <a class="btn <?=$card['done']?'btn-outline':'btn-primary'?> btn-sm shrink-0 whitespace-nowrap" data-tour="assessment-start" data-tour-route="<?=e($card['route'])?>" href="<?=url('index.php?page='.$card['route'])?>">
+            <a class="btn <?=$card['done']?'btn-outline':'btn-primary'?> btn-sm shrink-0 whitespace-nowrap" href="<?=url('index.php?page='.$card['route'])?>" <?=$isFirstUndone ? 'data-tour="assessment-next"' : ''?>>
               <?=$card['done'] ? 'Làm lại' : 'Bắt đầu'?> →
             </a>
           </div>
@@ -267,7 +274,7 @@ require __DIR__.'/header.php';
         Đối chiếu kết quả các bài trắc nghiệm với hành vi ra quyết định trong Phòng mô phỏng để nhận diện điểm mạnh thực chất.
       </p>
     </div>
-    <a class="btn btn-primary whitespace-nowrap" href="<?=url('index.php?page=assessment-report')?>">
+    <a class="btn btn-primary whitespace-nowrap" href="<?=url('index.php?page=assessment-report')?>" data-tour="career-report">
       Xem báo cáo tổng hợp →
     </a>
   </div>

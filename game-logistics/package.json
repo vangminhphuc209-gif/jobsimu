@@ -8,7 +8,11 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run tests/unit",
+    "test:e2e": "playwright test",
+    "test:game:live": "GAME_TEST_MODE=live KEEP_OPEN=${KEEP_OPEN:-1} playwright test tests/e2e/human-visual-game.spec.ts --project=chromium-live",
+    "test:game:ai": "node tests/e2e/ai-explorer.mjs",
+    "test:game:ci": "GAME_TEST_MODE=ci playwright test",
     "assets:extract": "node scripts/extract-assets.mjs",
     "assets:validate": "node scripts/validate-assets.mjs"
   },
@@ -19,6 +23,7 @@
     "lucide": "^0.475.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.10.0",
     "gltf-validator": "^2.0.0-dev.3.10",
     "typescript": "^5.7.3",

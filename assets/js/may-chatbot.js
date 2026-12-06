@@ -237,7 +237,7 @@
       retryBtn.textContent = 'Thử lại';
       retryBtn.onclick = () => {
         banner.remove();
-        sendMessage(lastFailedMessage);
+        sendMessage(lastFailedMessage, true);
       };
       banner.appendChild(retryBtn);
     }
@@ -252,7 +252,7 @@
   }
 
   // Send Message function
-  async function sendMessage(text) {
+  async function sendMessage(text, isRetry = false) {
     text = (text || textarea.value || '').trim();
     if (!text || isSending) return;
 
@@ -268,9 +268,12 @@
     // Append user message
     const messages = getStoredMessages();
     const userMsg = { role: 'user', text: text, actions: [] };
-    messages.push(userMsg);
-    saveStoredMessages(messages);
-    appendMessageToDOM(userMsg);
+    const lastMessage = messages[messages.length - 1];
+    if (!isRetry || !lastMessage || lastMessage.role !== 'user' || lastMessage.text !== text) {
+      messages.push(userMsg);
+      saveStoredMessages(messages);
+      appendMessageToDOM(userMsg);
+    }
 
     showTypingIndicator();
 
@@ -279,7 +282,7 @@
     const allowProfile = profileOptinCheckbox ? profileOptinCheckbox.checked : false;
     const ctx = getPageContext();
 
-    const historyPayload = messages.slice(-6).map(m => ({
+    const historyPayload = messages.slice(0, -1).slice(-6).map(m => ({
       role: m.role === 'user' ? 'user' : 'assistant',
       message: m.text
     }));
@@ -316,6 +319,11 @@
       // Update quota pill
       if (quotaPill && typeof data.quota_remaining === 'number') {
         quotaPill.textContent = 'Còn ' + data.quota_remaining + '/' + data.quota_limit + ' câu';
+      }
+
+      if (data.provider === 'unavailable') {
+        showErrorBanner(data.answer || 'Trợ lý La Bàn tạm thời chưa thể trả lời. Bạn có thể thử lại sau.', true);
+        return;
       }
 
       // Append AI message

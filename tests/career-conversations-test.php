@@ -5,6 +5,24 @@ function expect_conversation(bool $ok, string $message): void { if (!$ok) throw 
 $catalog = career_conversation_catalog();
 expect_conversation(count($catalog)===9, 'Nine distinct scenarios');
 expect_conversation(count(array_unique(array_column($catalog, 'career')))===3, 'Three careers');
+$fixturePath = tempnam(sys_get_temp_dir(), 'jobsimu-catalog-');
+if ($fixturePath === false) throw new RuntimeException('Cannot create isolated catalog fixture');
+try {
+    expect_conversation(career_conversation_load_catalog($fixturePath.'/missing.json')===[], 'Missing catalog is unavailable, not fatal');
+    expect_conversation(career_conversation_load_catalog(dirname($fixturePath))===[], 'Directory is not a catalog');
+    $invalidRow = $catalog['teacher-group'];
+    $invalidRow['discussion'] = 'invalid';
+    $invalidSource = $catalog['teacher-group'];
+    $invalidSource['source'] = null;
+    foreach (['', '{broken', 'null', 'false', '"text"', '{"unexpected":true}', '[null]', '[{"id":"incomplete"}]', json_encode([$invalidRow]), json_encode([$invalidSource]), json_encode([$catalog['teacher-group'], $catalog['teacher-group']])] as $invalidCatalog) {
+        file_put_contents($fixturePath, $invalidCatalog);
+        expect_conversation(career_conversation_load_catalog($fixturePath)===[], 'Invalid catalog fails closed');
+    }
+    file_put_contents($fixturePath, json_encode(array_values($catalog)));
+    expect_conversation(career_conversation_load_catalog($fixturePath)===$catalog, 'Valid catalog preserved');
+} finally {
+    unlink($fixturePath);
+}
 foreach ($catalog as $id=>$row) {
     expect_conversation(career_conversation_select($id)===$row, 'Canonical server-side lookup');
     expect_conversation($row['kind']==='hypothetical' && $row['review_status']==='pilot_unreviewed', 'Honest pilot labels');

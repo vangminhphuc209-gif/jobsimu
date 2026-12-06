@@ -84,7 +84,7 @@ require ROOT_PATH . '/app/header.php';
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3">
-                        <a class="btn btn-primary" href="<?=url('index.php?page=simulation-3d&career=chuyen-vien-logistics')?>" style="padding: 10px 20px; font-weight: 600;">
+                        <a class="btn btn-primary" href="<?=url('index.php?page=simulation-3d&career=chuyen-vien-logistics')?>" style="padding: 10px 20px; font-weight: 600;" data-tour="simulation-start">
                             Vào trung tâm phân phối 3D →
                         </a>
                         <span style="font-size: var(--text-xs); color: var(--muted);">Khoảng 15–20 phút trải nghiệm</span>

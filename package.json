@@ -1,0 +1,30 @@
+{
+  "name": "jobsimu",
+  "version": "1.0.0",
+  "description": "Website định hướng nghề nghiệp hoàn chỉnh cho học sinh, tương thích PHP 7.4+, MySQL 5.7+/MariaDB và Tailwind CSS production build, thiết kế để upload trực tiếp lên cPanel.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test:game:live": "npm --prefix game-logistics run test:game:live",
+    "test:game:ai": "npm --prefix game-logistics run test:game:ai",
+    "test:game:ci": "npm --prefix game-logistics run test:game:ci"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vangminhphuc209-gif/jobsimu.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/vangminhphuc209-gif/jobsimu/issues"
+  },
+  "homepage": "https://github.com/vangminhphuc209-gif/jobsimu#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11"
+  }
+}

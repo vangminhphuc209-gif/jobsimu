@@ -496,7 +496,7 @@ function compare_render_page(): void
       data-sim-url="<?=e(url('index.php?page=simulations'))?>"
     >
       <!-- STEP A: CHỌN PHƯƠNG ÁN -->
-      <section id="compareStepPicker" class="journey-card">
+      <section id="compareStepPicker" class="journey-card" data-tour="compare-entry">
         <div class="mb-5">
           <h2 class="text-xl font-black text-slate-900">Bước A · Chọn các phương án bạn đang phân vân</h2>
           <p class="text-sm text-slate-600 mt-1">Cần ít nhất 2 phương án để bắt đầu (khuyến nghị 2–4 để dễ cân nhắc; tối đa 7 phương án). Hai chương trình cùng ngành ở hai trường khác nhau đều là hai phương án hợp lệ.</p>

@@ -53,3 +53,8 @@ zip/
 __pycache__/
 *.py[cod]
 
+# Playwright
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

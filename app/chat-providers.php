@@ -312,7 +312,7 @@ function chat_provider_sanitize_error(int $status): string {
 
 /** No redirects, no raw provider errors or credentials in logs. */
 function chat_provider_transport(array $provider, array $payload): array {
-    if (!function_exists('curl_init')) return ['status' => 0, 'body' => [], 'retry_after' => null];
+    if (!function_exists('curl_init')) return ['status' => 0, 'body' => [], 'retry_after' => null, 'curl_errno' => -1];
     $ch = curl_init($provider['url']);
     $headers = [];
     curl_setopt_array($ch, [
@@ -337,6 +337,7 @@ function chat_provider_transport(array $provider, array $payload): array {
     ]);
     $raw = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErrno = curl_errno($ch);
     if (PHP_VERSION_ID < 80500) {
         @curl_close($ch);
     }
@@ -348,8 +349,67 @@ function chat_provider_transport(array $provider, array $payload): array {
     return [
         'status' => $status,
         'body' => is_string($raw) ? (json_decode($raw, true) ?: []) : [],
-        'retry_after' => $retryAfter
+        'retry_after' => $retryAfter,
+        'curl_errno' => $curlErrno
     ];
+}
+
+/** Metadata only: never return a raw provider error, URL or credential. */
+function chat_provider_failure_reason(int $status, int $curlErrno = 0): string {
+    if ($status === 0) {
+        if ($curlErrno === -1) return 'curl_missing';
+        if (in_array($curlErrno, [5, 6], true)) return 'dns_error';
+        if ($curlErrno === 7) return 'connection_error';
+        if (in_array($curlErrno, [35, 51, 58, 60, 77], true)) return 'tls_error';
+        return 'timeout';
+    }
+    if ($status === 401 || $status === 403) return 'auth_error';
+    if ($status === 402 || $status === 429) return 'quota_exceeded';
+    if ($status === 408) return 'timeout';
+    if ($status === 404) return 'resource_not_found';
+    if ($status === 400 || $status === 422) return 'invalid_request';
+    if ($status >= 500) return 'server_error';
+    return 'invalid_response';
+}
+
+function chat_provider_failure_label(string $reason): string {
+    $labels = [
+        'unconfigured' => 'Chưa cấu hình nhà cung cấp AI',
+        'refused' => 'Nhà cung cấp từ chối nội dung yêu cầu',
+        'curl_missing' => 'PHP chưa bật extension cURL',
+        'dns_error' => 'Máy chủ không phân giải được tên miền API',
+        'connection_error' => 'Không kết nối được tới máy chủ API',
+        'tls_error' => 'Lỗi kết nối TLS hoặc chứng chỉ CA của máy chủ',
+        'timeout' => 'Kết nối API hết thời gian chờ',
+        'auth_error' => 'Khóa API không hợp lệ hoặc thiếu quyền truy cập',
+        'quota_exceeded' => 'Nhà cung cấp báo hết hạn mức hoặc giới hạn tốc độ',
+        'resource_not_found' => 'Không tìm thấy model hoặc tài nguyên API',
+        'invalid_request' => 'API từ chối model hoặc tham số yêu cầu',
+        'server_error' => 'Máy chủ nhà cung cấp gặp lỗi',
+        'invalid_response' => 'API không trả về nội dung trả lời hợp lệ',
+        'circuit_breaker_active' => 'Đang tạm nghỉ sau lỗi kết nối trước đó',
+    ];
+    return $labels[$reason] ?? 'Nhà cung cấp AI chưa khả dụng';
+}
+
+/** Use identical provider options for live requests and admin connection probes. */
+function chat_provider_payload(array $provider, array $messages): array {
+    $payload = ['model' => $provider['model'], 'messages' => $messages, 'temperature' => 0.4, 'stream' => false];
+    if (($provider['name'] ?? '') === 'groq') {
+        $payload['max_completion_tokens'] = 2048;
+        if (in_array($provider['model'], ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], true)) {
+            $payload['reasoning_effort'] = 'low';
+        }
+    } else {
+        $payload['max_tokens'] = 800;
+    }
+    return $payload;
+}
+
+function chat_provider_has_answer(array $response): bool {
+    $status = (int)($response['status'] ?? 0);
+    $text = $response['body']['choices'][0]['message']['content'] ?? null;
+    return $status >= 200 && $status < 300 && is_string($text) && trim($text) !== '';
 }
 
 /** One attempt per configured provider; respects circuit breaker cooldown; never reroute a safety refusal. */
@@ -362,50 +422,48 @@ function chat_provider_answer(array $messages, ?array $providers = null, ?callab
 
     if (empty($allProviders)) {
         return [
-            'message' => 'AI hiện chưa khả dụng hoặc đã hết hạn mức. Câu hỏi đã được lưu; bạn có thể thử lại sau.',
+            'message' => 'Trợ lý La Bàn tạm thời chưa thể trả lời. Bạn có thể thử lại sau.',
             'model' => 'unavailable',
             'provider' => 'none',
             'latency_ms' => (int)((microtime(true) - $start) * 1000),
             'http_status' => 503,
+            'attempts' => [],
             'fallback_reason' => 'unconfigured'
         ];
     }
 
     $lastStatus = 503;
     $fallbackReason = 'all_busy';
-    $anyInCooldown = false;
+    $attempts = [];
     $allInCooldown = true;
 
     foreach ($allProviders as $p) {
         $pName = $p['name'] ?? 'unknown';
         if ($enableCooldown && chat_provider_is_in_cooldown($pName)) {
-            $anyInCooldown = true;
+            $attempts[] = ['provider' => $pName, 'http_status' => 0, 'curl_errno' => 0, 'reason' => 'circuit_breaker_active'];
             continue;
         }
         $allInCooldown = false;
 
-        $payload = ['model' => $p['model'], 'messages' => $messages, 'temperature' => 0.4, 'stream' => false];
-        if ($pName === 'groq') {
-            $payload['max_completion_tokens'] = 2048;
-            $payload['reasoning_effort'] = 'low';
-        } else {
-            $payload['max_tokens'] = 800;
-        }
+        $payload = chat_provider_payload($p, $messages);
         $r = $transport($p, $payload);
         $status = (int)($r['status'] ?? 0);
         $lastStatus = $status;
+        $attempts[] = ['provider' => $pName, 'http_status' => $status, 'curl_errno' => (int)($r['curl_errno'] ?? 0), 'reason' => chat_provider_has_answer($r) ? '' : chat_provider_failure_reason($status, (int)($r['curl_errno'] ?? 0))];
         $body = is_array($r['body'] ?? null) ? $r['body'] : [];
         $choice = $body['choices'][0] ?? [];
         $message = $choice['message'] ?? [];
 
         if (!empty($message['refusal']) || ($choice['finish_reason'] ?? '') === 'content_filter') {
+            $attempts[count($attempts) - 1]['reason'] = 'refused';
             if ($enableCooldown) chat_provider_record_success($pName);
             return [
                 'message' => 'Tôi chưa thể hỗ trợ yêu cầu này. Bạn có thể đặt lại câu hỏi theo hướng tìm hiểu nghề hoặc cách xử lý an toàn.',
                 'model' => $pName . '/' . $p['model'],
                 'provider' => $pName,
                 'latency_ms' => (int)((microtime(true) - $start) * 1000),
-                'http_status' => $status
+                'http_status' => $status,
+                'attempts' => $attempts
             ];
         }
 
@@ -418,24 +476,16 @@ function chat_provider_answer(array $messages, ?array $providers = null, ?callab
                     'model' => $pName . '/' . $p['model'],
                     'provider' => $pName,
                     'latency_ms' => (int)((microtime(true) - $start) * 1000),
-                    'http_status' => $status
+                    'http_status' => $status,
+                    'attempts' => $attempts
                 ];
             }
             if ($enableCooldown) chat_provider_record_failure($pName, $status);
             $fallbackReason = 'invalid_response';
-            break;
+            continue;
         }
 
-        // Map fallback reason based on failure status
-        if ($status === 401 || $status === 403) {
-            $fallbackReason = 'auth_error';
-        } elseif ($status === 429 || $status === 402) {
-            $fallbackReason = 'quota_exceeded';
-        } elseif ($status === 0 || $status === 408) {
-            $fallbackReason = 'timeout';
-        } elseif ($status >= 500) {
-            $fallbackReason = 'server_error';
-        }
+        $fallbackReason = chat_provider_failure_reason($status, (int)($r['curl_errno'] ?? 0));
 
         if ($enableCooldown && ($status === 429 || $status >= 500 || $status === 0 || $status === 408)) {
             chat_provider_record_failure($pName, $status, $r['retry_after'] ?? null);
@@ -449,11 +499,12 @@ function chat_provider_answer(array $messages, ?array $providers = null, ?callab
     }
 
     return [
-        'message' => 'AI hiện chưa khả dụng hoặc đã hết hạn mức. Câu hỏi đã được lưu; bạn có thể thử lại sau.',
+        'message' => 'Trợ lý La Bàn tạm thời chưa thể trả lời. Bạn có thể thử lại sau.',
         'model' => 'unavailable',
         'provider' => 'none',
         'latency_ms' => (int)((microtime(true) - $start) * 1000),
         'http_status' => $lastStatus ?: 503,
+        'attempts' => $attempts,
         'fallback_reason' => $fallbackReason
     ];
 }
@@ -485,29 +536,21 @@ function chat_provider_health_check(string $providerName): array {
     }
 
     $start = microtime(true);
-    $payload = [
-        'model' => $target['model'],
-        'messages' => [['role' => 'user', 'content' => 'Test connection. Respond with: OK']],
-        'temperature' => 0.1,
-        'stream' => false
-    ];
-    if ($target['name'] === 'groq') {
-        $payload['max_completion_tokens'] = 20;
-    } else {
-        $payload['max_tokens'] = 20;
-    }
+    $payload = chat_provider_payload($target, [['role' => 'user', 'content' => 'Test connection. Respond with: OK']]);
 
     $res = chat_provider_transport($target, $payload);
     $latency = (int)((microtime(true) - $start) * 1000);
     $status = (int)$res['status'];
-    $ok = ($status >= 200 && $status < 300);
+    $ok = chat_provider_has_answer($res);
 
     if ($ok) {
         chat_provider_record_success($providerName);
         $cleanMsg = "Kết nối thành công tới {$providerName} ({$latency}ms)";
     } else {
         chat_provider_record_failure($providerName, $status);
-        $cleanMsg = chat_provider_sanitize_error($status);
+        $cleanMsg = ($status >= 200 && $status < 300)
+            ? 'API kết nối được nhưng không trả về nội dung trả lời. Hãy kiểm tra model và giới hạn token.'
+            : chat_provider_failure_label(chat_provider_failure_reason($status, (int)($res['curl_errno'] ?? 0))) . ' (HTTP ' . $status . ')';
     }
 
     $result = [

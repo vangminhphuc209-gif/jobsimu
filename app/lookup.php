@@ -918,7 +918,7 @@ function lookup_render_page(): void
             <span class="journey-step-note">Tra cứu công khai · Không cần đăng nhập hay làm khảo sát</span>
           <?php endif; ?>
         </div>
-        <h1 class="page-title"><?=$activeTab === '' ? 'Tra cứu' : e($pageTitle)?></h1>
+        <h1 class="page-title" data-tour="lookup-entry"><?=$activeTab === '' ? 'Tra cứu' : e($pageTitle)?></h1>
         <p class="page-subtitle">
           <?php if ($activeTab === ''): ?>
             Tìm hiểu ngành học, trường đào tạo và tổ hợp xét tuyển.

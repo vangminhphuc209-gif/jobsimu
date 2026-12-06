@@ -475,6 +475,12 @@ $title = 'Quản trị Trợ lý La Bàn';
                       ?>
                       <span class="status status-off"><?=e($rLabel)?></span>
                     <?php endif;?>
+                    <?php foreach (($log['attempts'] ?? []) as $attempt): ?>
+                      <div class="muted" style="font-size:0.75rem;margin-top:0.35rem;">
+                        <?=e($attempt['provider'] ?? '')?> · HTTP <?=(int)($attempt['http_status'] ?? 0)?>:
+                        <?=e(empty($attempt['reason']) ? 'Có phản hồi' : chat_provider_failure_label((string)$attempt['reason']))?>
+                      </div>
+                    <?php endforeach; ?>
                   </td>
                 </tr>
               <?php endforeach;?>

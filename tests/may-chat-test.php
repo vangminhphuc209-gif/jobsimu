@@ -1,7 +1,21 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../app/bootstrap.php';
+// All modules exercised here are independent of the database. Isolate their
+// transient files so a test cannot reset the live cooldown or daily counters.
+if (!in_array('--isolated', $argv, true)) {
+    $testDir = sys_get_temp_dir() . '/jobsimu-chat-test-' . bin2hex(random_bytes(8));
+    if (!mkdir($testDir, 0700)) throw new RuntimeException('Cannot create test directory');
+    try {
+        $process = proc_open([PHP_BINARY, '-d', 'sys_temp_dir=' . $testDir, __FILE__, '--isolated'], [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes);
+        if (!is_resource($process)) throw new RuntimeException('Cannot start isolated test');
+        $testExit = proc_close($process);
+    } finally {
+        foreach (glob($testDir . '/*') ?: [] as $file) unlink($file);
+        rmdir($testDir);
+    }
+    exit($testExit);
+}
 require_once __DIR__ . '/../app/chat-providers.php';
 require_once __DIR__ . '/../app/may-telemetry.php';
 require_once __DIR__ . '/../app/may-actions.php';
@@ -79,6 +93,18 @@ expect_chat($stats['fallback_count'] >= 1, 'Stats counted fallback requests');
 $recentLogs = may_get_telemetry_logs(5);
 expect_chat(count($recentLogs) >= 3, 'Retrieved sanitized log records');
 expect_chat(!isset($recentLogs[0]['user_message']), 'Zero prompt text stored in logs (Privacy compliance)');
+
+// Provider attempt metadata must never persist arbitrary upstream text or keys.
+may_log_telemetry([
+    'attempts' => [
+        ['provider' => 'groq', 'http_status' => 0, 'curl_errno' => 6, 'reason' => 'dns_error', 'key' => 'SECRET_SENTINEL'],
+        ['provider' => 'cloudflare', 'http_status' => 401, 'reason' => 'SECRET_SENTINEL', 'body' => 'SECRET_SENTINEL'],
+    ],
+]);
+$diagnostic = may_get_telemetry_logs(1)[0];
+expect_chat(count($diagnostic['attempts']) === 2, 'Both provider attempts recorded');
+expect_chat($diagnostic['attempts'][0]['reason'] === 'dns_error', 'DNS classification survives logging');
+expect_chat(strpos(json_encode($diagnostic), 'SECRET_SENTINEL') === false, 'Secrets and arbitrary upstream text are excluded');
 
 // 4. System Prompt Builder with Profile Isolation
 $evidence = ['items' => []];

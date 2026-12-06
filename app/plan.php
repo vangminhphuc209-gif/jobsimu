@@ -863,7 +863,7 @@ function plan_render_page(): void
         </div>
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 class="page-title">Lập kế hoạch hành động</h1>
+            <h1 class="page-title" data-tour="study-plan">Lập kế hoạch hành động</h1>
             <p class="page-subtitle">Biến phương án bạn đã chọn thành các mốc công việc cụ thể theo từng tháng/năm.</p>
             <p class="text-xs text-slate-500 mt-1">
               Kế hoạch cũ trên Bản đồ hành trình vẫn được giữ nguyên (không tự đoán tháng/năm hay ghi đè).

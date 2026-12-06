@@ -1,12 +1,48 @@
 <?php
 declare(strict_types=1);
 
+function career_conversation_load_catalog(string $path): array {
+    if (!is_file($path) || !is_readable($path)) {
+        error_log('[career-conversations] Scenario catalog unavailable.');
+        return [];
+    }
+    $contents = @file_get_contents($path);
+    if ($contents === false) {
+        error_log('[career-conversations] Scenario catalog could not be read.');
+        return [];
+    }
+    try {
+        $rows = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $exception) {
+        error_log('[career-conversations] Scenario catalog contains invalid JSON.');
+        return [];
+    }
+    if (!is_array($rows) || array_values($rows) !== $rows) {
+        error_log('[career-conversations] Scenario catalog must be a list.');
+        return [];
+    }
+    $catalog = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) return [];
+        foreach (['id', 'career', 'title', 'scene', 'starter', 'follow_up', 'kind', 'review_status'] as $field) {
+            if (!isset($row[$field]) || !is_string($row[$field]) || trim($row[$field]) === '') return [];
+        }
+        if (isset($catalog[$row['id']]) || !is_array($row['discussion'] ?? null) || !$row['discussion']) return [];
+        foreach ($row['discussion'] as $discussion) {
+            if (!is_string($discussion) || trim($discussion) === '') return [];
+        }
+        if (!is_array($row['source'] ?? null)) return [];
+        foreach (['url', 'title', 'checked_at', 'scope'] as $field) {
+            if (!isset($row['source'][$field]) || !is_string($row['source'][$field]) || trim($row['source'][$field]) === '') return [];
+        }
+        $catalog[$row['id']] = $row;
+    }
+    return $catalog;
+}
+
 function career_conversation_catalog(): array {
     static $catalog = null;
-    if ($catalog === null) {
-        $rows = json_decode(file_get_contents(__DIR__.'/../data/career-conversations/scenarios.json'), true, 512, JSON_THROW_ON_ERROR);
-        $catalog = array_column($rows, null, 'id');
-    }
+    if ($catalog === null) $catalog = career_conversation_load_catalog(__DIR__.'/../data/career-conversations/scenarios.json');
     return $catalog;
 }
 
