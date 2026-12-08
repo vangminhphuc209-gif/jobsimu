@@ -81,7 +81,8 @@ function auth_handle_register_post(): array
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)db()->lastInsertId();
         audit('Đăng ký');
-        redirect('index.php?page=assessment');
+        require_once __DIR__ . '/discover.php';
+        redirect(discover_after_auth((int)$_SESSION['user_id'], 'index.php?page=assessment'));
     } catch (PDOException $e) {
         $sqlState = (string)$e->getCode();
         $isDuplicate = $sqlState === '23000' || strpos($e->getMessage(), 'UNIQUE') !== false || strpos($e->getMessage(), 'Duplicate') !== false;

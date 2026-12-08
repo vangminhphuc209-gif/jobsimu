@@ -111,6 +111,7 @@ export interface BehaviorMetrics {
 }
 
 export interface GameState {
+  decisions?: Record<string, string>;
   syncEvents?: {seq:number;type:string;payload:Record<string,unknown>}[];
   transport?: TransportState;
   version: string;
@@ -139,6 +140,7 @@ export interface GameState {
 }
 
 export type GameAction =
+  | { type: 'SCENARIO_DECISION'; challengeId: string; choice: string }
   | { type: 'FORKLIFT_ENTER' }
   | { type: 'FORKLIFT_EXIT' }
   | { type: 'PALLET_LOAD'; palletId: string }

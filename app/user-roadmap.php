@@ -1448,6 +1448,14 @@ function user_roadmap_ai_generate_suggestions(int $userId, array $roadmap, strin
     $primaryCareer = !empty($roadmap['target_career_title']) ? $roadmap['target_career_title'] : ($context['suggested_careers'][0]['title'] ?? 'Nghề quan tâm');
     $goal = $roadmap['goal_title'] ?? 'Khám phá nghề nghiệp';
     $hours = !empty($roadmap['weekly_hours']) ? (int)$roadmap['weekly_hours'] : 3;
+    $academic = $context['academic'] ?? [];
+    $subjectLabels = ['toan'=>'Toán','van'=>'Ngữ văn','anh'=>'Tiếng Anh','ly'=>'Vật lý','hoa'=>'Hóa học','sinh'=>'Sinh học','su'=>'Lịch sử','dia'=>'Địa lý','tin'=>'Tin học','gdcd'=>'Giáo dục kinh tế và pháp luật'];
+    $subjectFacts = [];
+    foreach (($academic['subject_scores'] ?? []) as $key => $score) {
+        if (isset($subjectLabels[$key]) && is_numeric($score)) $subjectFacts[] = $subjectLabels[$key] . ': ' . $score . '/10';
+    }
+    $exam = $academic['other_exam_self_reported'] ?? null;
+    $examFact = is_array($exam) ? mb_substr((string)$exam['exam_name'], 0, 120) . ' (' . (int)$exam['exam_year'] . '): ' . $exam['score'] . '/' . $exam['score_scale'] . ' (tự khai, chưa xác minh)' : '';
 
     // High pedagogical fallback suggestions
     if ($type === 'breakdown' && $taskTitle) {
@@ -1545,6 +1553,11 @@ function user_roadmap_ai_generate_suggestions(int $userId, array $roadmap, strin
             'source' => 'ai',
         ],
     ];
+    if ($subjectFacts) {
+        $fallbacks[0]['title'] = 'Đối chiếu môn học đã khai với yêu cầu của ngành quan tâm';
+        $fallbacks[0]['description'] = 'Điểm hiện có: ' . implode(', ', array_slice($subjectFacts, 0, 5)) . '. Kiểm tra tổ hợp và phương thức xét tuyển chính thức theo năm trước khi đặt mục tiêu.';
+    }
+    if ($examFact) $fallbacks[0]['description'] .= ' Kỳ thi riêng: ' . $examFact . '; đối chiếu đúng thang điểm và phương thức của trường.';
 
     $providers = chat_provider_config();
     $key = setting('openai_api_key');
@@ -1559,7 +1572,9 @@ function user_roadmap_ai_generate_suggestions(int $userId, array $roadmap, strin
     // Optional LLM enhancement if configured
     try {
         $prompt = "Gợi ý 3 công việc cụ thể cho tháng này cho học sinh đang hướng tới: $primaryCareer. " .
-                  "Mục tiêu kế hoạch: $goal. Trả về JSON mảng 3 object: [{\"title\":\"Động từ + nội dung cụ thể\",\"description\":\"...\",\"stage\":\"discovery|academic|skills|decision\",\"estimated_duration\":\"...\",\"expected_outcome\":\"Kết quả đầu ra cụ thể\"}].";
+                  "Mục tiêu kế hoạch: $goal. Dữ liệu tự khai: " . implode(', ', array_slice($subjectFacts, 0, 10)) . ". Kỳ thi riêng: $examFact. " .
+                  "Kết quả khảo sát: " . json_encode($context['holland'] ?? [], JSON_UNESCAPED_UNICODE) . "; các bài khác: " . json_encode($context['psychometrics'] ?? [], JSON_UNESCAPED_UNICODE) . ". " .
+                  "Chỉ dùng dữ liệu như gợi ý khám phá, không dự đoán trúng tuyển hoặc kết luận phù hợp tuyệt đối. Trả về JSON mảng 3 object: [{\"title\":\"Động từ + nội dung cụ thể\",\"description\":\"...\",\"stage\":\"discovery|academic|skills|decision\",\"estimated_duration\":\"...\",\"expected_outcome\":\"Kết quả đầu ra cụ thể\"}].";
 
         $input = [
             ['role' => 'system', 'content' => 'Bạn là chuyên gia tư vấn hướng nghiệp sư phạm THPT. Chỉ trả về JSON hợp lệ, không kèm văn bản giải thích.'],

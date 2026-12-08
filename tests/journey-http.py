@@ -74,7 +74,8 @@ def run():
     # 3. Step 1: Discover page & API
     r_disc = sA.get(f'{BASE}/index.php', params={'page': 'discover'})
     assert_clean_html(r_disc, 'GET discover')
-    assert 'Bạn thích và học tốt những môn nào nhất?' in r_disc.text
+    assert 'Bạn thích tìm hiểu những môn nào nhất?' in r_disc.text
+    disc_bootstrap = json.loads(re.search(r'<script id="discoverBootstrapData" type="application/json">(.*?)</script>', r_disc.text, re.S).group(1))
     csrfA = extract_csrf(r_disc.text)
 
     r_disc_api = sA.post(
@@ -82,6 +83,7 @@ def run():
         headers={'X-CSRF-Token': csrfA},
         json={
             'csrf': csrfA,
+            'account_context': disc_bootstrap['account_context'],
             'answers': {
                 'q1_subjects': {'selected': ['toan', 'tin_hoc', 'ngoai_ngu']},
                 'q2_activities': {'selected': ['may_moc_cong_nghe', 'tinh_toan_phan_tich']},
@@ -96,6 +98,38 @@ def run():
     assert disc_data['ok'] is True
     assert '%' not in json.dumps(disc_data['summary'], ensure_ascii=False), 'Discover summary must not show %'
     assert len(disc_data['summary']['directions']) >= 1
+    # A stale guest tab must not write into an account after authentication.
+    stale = sA.post(f'{BASE}/index.php?page=discover-api', json={
+        'csrf': csrfA, 'account_context': 0, 'answers': {}, 'completed': True,
+    })
+    assert stale.status_code == 409
+
+    guest = new_session()
+    guest_page = guest.get(f'{BASE}/index.php?page=discover')
+    guest_csrf = extract_csrf(guest_page.text)
+    guest_answers = {'q1_subjects': {'selected': ['tin_hoc']}}
+    guest_save = guest.post(f'{BASE}/index.php?page=discover-api', json={
+        'csrf': guest_csrf, 'account_context': 0, 'answers': guest_answers, 'completed': True,
+    })
+    assert guest_save.status_code == 200
+    assert guest_save.json()['saved_to_server'] is False
+    guest_login = guest.post(f'{BASE}/index.php?page=login', data={
+        'csrf': guest_csrf, 'email': 'student_a@example.test', 'password': 'TestPassword123',
+    })
+    assert_clean_html(guest_login, 'Guest login handoff')
+    assert 'page=discover' in guest_login.url
+    handoff = json.loads(re.search(r'<script id="discoverBootstrapData" type="application/json">(.*?)</script>', guest_login.text, re.S).group(1))
+    assert handoff['import_guest'] is True
+    import_payload = {
+        'csrf': extract_csrf(guest_login.text), 'account_context': handoff['account_context'],
+        'import_guest': True, 'answers': {'q1_subjects': {'selected': ['ngu_van']}},
+    }
+    imported = guest.post(f'{BASE}/index.php?page=discover-api', json=import_payload)
+    assert imported.status_code == 200
+    assert imported.json()['saved_to_server'] is True
+    assert imported.json()['answers']['q1_subjects']['selected'] == ['tin_hoc'], 'Import uses server draft, not client claims'
+    replay = guest.post(f'{BASE}/index.php?page=discover-api', json=import_payload)
+    assert replay.status_code == 409, 'Guest draft is consumed once'
     print('✓ Step 1 Discover page & API verified')
 
     # 4. Step 2: Lookup landing (3 cards, no heavy table on landing) + 3 API tabs + major detail

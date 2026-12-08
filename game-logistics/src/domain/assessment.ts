@@ -36,16 +36,19 @@ export function buildCareerReport(state: GameState): CareerReport {
   const holdIds = byType('PUTAWAY_HOLD');
   const pickIds = byType('PICK_ITEM');
   const packIds = byType('PACK_ORDER');
-  const exceptionIds = [...byType('REPORT_EXCEPTION'), ...byType('RESOLVE_EXCEPTION')];
+  const exceptionReportIds = byType('REPORT_EXCEPTION');
+  const exceptionResolutionIds = byType('RESOLVE_EXCEPTION');
+  const exceptionIds = [...exceptionReportIds, ...exceptionResolutionIds];
   const dispatchIds = byType('DISPATCH_ORDER');
   const reflectionIds = byType('REFLECTION');
   const assistedIds = byType('ASSISTED_ADVANCE');
+  const supportIn = (...phases: string[]) => state.evidence.filter(e => phases.includes(e.phase) && ['USE_HINT', 'ASSISTED_ADVANCE'].includes(e.type)).map(e => e.id);
 
   const indicators: RubricIndicator[] = [
     {
       id: 'cross-check',
       label: 'Đối chiếu chứng từ & phát hiện sai lệch',
-      status: receiveIds.length > 0 && holdIds.length > 0 ? 'observed' : state.metrics.assistedSkips > 0 ? 'assisted' : 'not_observed',
+      status: receiveIds.length >= 2 && holdIds.length > 0 ? (supportIn('receiving','putaway').length ? 'assisted' : 'observed') : 'not_observed',
       evidenceIds: [...receiveIds, ...holdIds],
       explanation:
         receiveIds.length > 0
@@ -57,7 +60,7 @@ export function buildCareerReport(state: GameState): CareerReport {
       label: 'Tuân thủ quy trình kho (Putaway → Picking → Packing → Dispatch)',
       status:
         pickIds.length > 0 && packIds.length > 0 && dispatchIds.length >= 2
-          ? assistedIds.length > 0
+          ? supportIn('putaway','picking','packing','dispatch').length > 0
             ? 'assisted'
             : 'observed'
           : 'not_observed',
@@ -70,7 +73,7 @@ export function buildCareerReport(state: GameState): CareerReport {
     {
       id: 'exception-handling',
       label: 'Xử lý tình huống thiếu tồn kho (SO-103)',
-      status: exceptionIds.length > 0 ? 'observed' : 'not_observed',
+      status: exceptionReportIds.length > 0 && exceptionResolutionIds.length > 0 ? (supportIn('exception').length ? 'assisted' : 'observed') : 'not_observed',
       evidenceIds: exceptionIds,
       explanation:
         state.orders['SO-103']?.exceptionResolution === 'partial_dispatch'

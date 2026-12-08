@@ -17,7 +17,7 @@ function discover_questions_catalog(): array
             'index' => 1,
             'type' => 'multi',
             'max' => 3,
-            'text' => 'Bạn thích và học tốt những môn nào nhất?',
+            'text' => 'Bạn thích tìm hiểu những môn nào nhất?',
             'helper' => 'Chọn tối đa 3 môn bạn thấy hứng thú hoặc dễ tiếp thu. Môn bạn thích không nhất thiết phải là môn có điểm cao nhất.',
             'options' => [
                 ['id' => 'toan', 'label' => 'Toán'],
@@ -51,6 +51,8 @@ function discover_questions_catalog(): array
                 ['id' => 'tinh_toan_phan_tich', 'label' => 'Tính toán, phân tích thông tin'],
                 ['id' => 'to_chuc_nhom', 'label' => 'Tổ chức hoạt động, làm việc nhóm'],
                 ['id' => 'thuc_hanh_san_pham', 'label' => 'Làm việc thực hành, tạo ra sản phẩm'],
+                ['id' => 'an_ninh_cong_dong', 'label' => 'Giúp mọi người xử lý tình huống và giữ môi trường an toàn'],
+                ['id' => 'quoc_phong_ky_luat', 'label' => 'Rèn luyện thể chất, làm việc có kỷ luật và theo nhóm'],
             ],
             'exclusive_option' => ['id' => 'chua_ro', 'label' => 'Mình chưa rõ'],
             'allow_other' => true,
@@ -90,6 +92,7 @@ function discover_questions_catalog(): array
                 ['id' => 'thoi_gian_ca_nhan', 'label' => 'Thời gian cá nhân'],
                 ['id' => 'co_hoi_phat_trien', 'label' => 'Cơ hội phát triển'],
                 ['id' => 'gan_gia_dinh', 'label' => 'Gần gia đình'],
+                ['id' => 'bao_ve_cong_dong', 'label' => 'Đóng góp cho cộng đồng qua công việc có trách nhiệm'],
             ],
             'exclusive_option' => null,
             'allow_other' => false,
@@ -156,7 +159,7 @@ function discover_sanitize_answers(array $raw): array
         }
 
         $otherText = '';
-        if ($q['allow_other'] && in_array('khac', $selected, true)) {
+        if ($q['allow_other'] && in_array('khac', $selected, true) && is_scalar($entry['other_text'] ?? '')) {
             $otherText = mb_substr(trim((string)($entry['other_text'] ?? '')), 0, 120);
         }
 
@@ -268,6 +271,24 @@ function discover_build_summary(array $answers): array
             'reasons' => [],
             'score' => 0,
         ],
+        'public_security' => [
+            'title' => 'An ninh, trật tự và Công an nhân dân',
+            'lookup_query' => 'Công an',
+            'lookup_tab' => 'majors',
+            'sim_url' => 'index.php?page=careers',
+            'sim_label' => 'Tìm hiểu công việc trong lực lượng công an',
+            'reasons' => [],
+            'score' => 0,
+        ],
+        'defense' => [
+            'title' => 'Quốc phòng và Quân đội',
+            'lookup_query' => 'Chỉ huy',
+            'lookup_tab' => 'majors',
+            'sim_url' => 'index.php?page=careers',
+            'sim_label' => 'Tìm hiểu công việc trong quân đội',
+            'reasons' => [],
+            'score' => 0,
+        ],
     ];
 
     $addSignal = static function (string $key, int $weight, string $reason) use (&$clusters): void {
@@ -323,6 +344,14 @@ function discover_build_summary(array $answers): array
             $addSignal('engineering', 3, 'bạn thích làm việc thực hành, tạo ra sản phẩm');
             $addSignal('creative_media', 1, 'bạn thích làm việc thực hành, tạo ra sản phẩm');
         }
+        if ($act === 'an_ninh_cong_dong') {
+            $addSignal('public_security', 2, 'bạn thích giúp xử lý tình huống và giữ môi trường an toàn');
+            $addSignal('edu_social', 2, 'bạn thích hỗ trợ mọi người');
+        }
+        if ($act === 'quoc_phong_ky_luat') {
+            $addSignal('defense', 2, 'bạn thích rèn luyện và làm việc có kỷ luật theo nhóm');
+            $addSignal('engineering', 1, 'bạn thích hoạt động thực hành theo nhóm');
+        }
     }
 
     if ($role === 'len_y_tuong') $addSignal('creative_media', 2, 'bạn thoải mái ở vai trò lên ý tưởng');
@@ -333,8 +362,12 @@ function discover_build_summary(array $answers): array
 
     if (in_array('sang_tao', $values, true)) $addSignal('creative_media', 1, 'bạn coi trọng sự sáng tạo');
     if (in_array('giup_ich', $values, true)) $addSignal('edu_social', 1, 'bạn coi trọng việc giúp ích cho người khác');
+    if (in_array('bao_ve_cong_dong', $values, true)) {
+        $addSignal('public_security', 1, 'bạn coi trọng trách nhiệm với cộng đồng');
+        $addSignal('defense', 1, 'bạn coi trọng trách nhiệm với cộng đồng');
+    }
 
-    $matched = array_values(array_filter($clusters, static fn(array $c): bool => $c['score'] > 0));
+    $matched = array_values(array_filter($clusters, static fn(array $c): bool => $c['score'] >= (in_array($c['title'], ['An ninh, trật tự và Công an nhân dân', 'Quốc phòng và Quân đội'], true) ? 3 : 1)));
     usort($matched, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
     $topDirections = array_slice($matched, 0, 3);
 
@@ -370,8 +403,32 @@ function discover_build_summary(array $answers): array
         'values_labels' => $formatList('q4_values'),
         'concern_labels' => $formatList('q5_concern'),
         'directions' => $topDirections,
+        'open_question' => $needsBroadExploration
+            ? 'Bạn chưa chọn rõ sở thích. Hãy thử một hoạt động ngắn rồi quay lại chia sẻ điều mình thích hoặc không thích.'
+            : 'Những lựa chọn này cho biết điều bạn quan tâm, chưa cho biết năng lực hay mức độ phù hợp nghề. Khảo sát Holland sẽ bổ sung góc nhìn về sở thích hoạt động nghề nghiệp.',
         'next_step_tip' => $nextTipByConcern[$concern] ?? 'Hãy chọn 2–3 ngành khiến bạn tò mò nhất để xem chi tiết ở trang Tra cứu.',
     ];
+}
+
+/** Session-only guest draft, never a public account/profile lookup. */
+function discover_pending_draft(): ?array
+{
+    $draft = $_SESSION['discover_pending'] ?? null;
+    if (!is_array($draft) || (int)($draft['expires_at'] ?? 0) < time()) {
+        unset($_SESSION['discover_pending']);
+        return null;
+    }
+    return $draft;
+}
+
+/** Called only after authentication succeeds; bind the draft to that account. */
+function discover_after_auth(int $userId, string $fallback): string
+{
+    $draft = discover_pending_draft();
+    if (!$draft || !journey_feature_enabled('discover_quick')) return $fallback;
+    if (!empty($draft['owner_id']) && (int)$draft['owner_id'] !== $userId) return $fallback;
+    $_SESSION['discover_pending']['owner_id'] = $userId;
+    return 'index.php?page=discover';
 }
 
 function discover_load_user_session(?array $me): ?array
@@ -411,22 +468,47 @@ function discover_handle_api(): void
     }
 
     $raw = file_get_contents('php://input');
-    $payload = $raw ? (json_decode($raw, true) ?: []) : $_POST;
-    $csrf = (string)($payload['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+    $payload = $raw ? json_decode($raw, true) : $_POST;
+    if (!is_array($payload)) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => 'Dữ liệu không hợp lệ.']);
+        return;
+    }
+    $csrfValue = $payload['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    $csrf = is_string($csrfValue) ? $csrfValue : '';
     if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $csrf)) {
         http_response_code(419);
         echo json_encode(['ok' => false, 'error' => 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.'], JSON_UNESCAPED_UNICODE);
         return;
     }
 
+    $me = user();
+    if ((int)($payload['account_context'] ?? 0) !== (int)($me['id'] ?? 0)) {
+        http_response_code(409);
+        echo json_encode(['ok' => false, 'error' => 'Tài khoản đã thay đổi. Vui lòng tải lại trang trước khi lưu.'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    $importing = !empty($payload['import_guest']);
+    if ($importing) {
+        require_login();
+        $draft = discover_pending_draft();
+        if (!$draft || (int)($draft['owner_id'] ?? 0) !== (int)$me['id']) {
+            http_response_code(409);
+            echo json_encode(['ok' => false, 'error' => 'Bản nháp đã được lưu hoặc hết hạn. Vui lòng tải lại trang.'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        $payload['answers'] = $draft['answers'];
+        $payload['completed'] = $draft['completed'];
+    }
     $answers = discover_sanitize_answers(is_array($payload['answers'] ?? null) ? $payload['answers'] : []);
     $completed = !empty($payload['completed']);
     $summary = discover_build_summary($answers);
 
-    $me = user();
     $savedToServer = false;
     if ($me && !empty($me['id'])) {
-        $existing = discover_load_user_session($me);
+        require_login();
+        // Keep the existing account's history when importing a guest attempt.
+        $existing = $importing ? null : discover_load_user_session($me);
         $answersJson = json_encode($answers, JSON_UNESCAPED_UNICODE);
         $summaryJson = json_encode($summary, JSON_UNESCAPED_UNICODE);
         if ($existing) {
@@ -437,6 +519,12 @@ function discover_handle_api(): void
             $stmt->execute([(int)$me['id'], DISCOVER_QUESTION_VERSION, $answersJson, $summaryJson, $completed ? 1 : 0]);
         }
         $savedToServer = true;
+        if ($importing) unset($_SESSION['discover_pending']);
+    } else {
+        $_SESSION['discover_pending'] = [
+            'answers' => $answers, 'completed' => $completed,
+            'expires_at' => time() + 86400,
+        ];
     }
 
     echo json_encode([
@@ -451,6 +539,12 @@ function discover_render_page(): void
 {
     $me = user();
     $saved = discover_load_user_session($me);
+    $pending = discover_pending_draft();
+    $importGuest = $me && $pending && (int)($pending['owner_id'] ?? 0) === (int)$me['id'];
+    if ($importGuest || (!$me && $pending)) {
+        $saved = ['answers' => $pending['answers'], 'completed' => $pending['completed'],
+            'summary' => discover_build_summary($pending['answers'])];
+    }
     $questions = discover_questions_catalog();
     $storageKey = 'jobsimu_discover_v1_' . ($me ? ('u' . (int)$me['id']) : 'guest');
 
@@ -486,7 +580,7 @@ function discover_render_page(): void
           <div class="journey-progress-head">
             <strong id="discoverStepLabel">Câu 1/5</strong>
             <span id="discoverSaveHint" class="journey-save-hint">
-              <?=$me ? 'Tự động lưu vào tài khoản của bạn' : 'Lưu tạm trên trình duyệt thiết bị này'?>
+              <?=$me ? 'Lưu vào tài khoản khi xem kết quả' : 'Lưu tạm trong phiên trình duyệt này'?>
             </span>
           </div>
           <div class="journey-progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1" id="discoverProgressBarWrap">
@@ -507,17 +601,39 @@ function discover_render_page(): void
         <!-- Result View -->
         <div id="discoverResultView" hidden>
           <div class="discover-result-head">
-            <span class="badge badge-purple">Gợi mở hướng khám phá</span>
-            <h2 class="text-2xl font-black text-slate-900 mt-2">Bản tóm tắt sở thích &amp; ưu tiên của bạn</h2>
-            <p class="text-sm text-slate-600 mt-1">Đây là gợi ý bước đầu dựa trên chia sẻ hiện tại của bạn — không phải kết luận cố định hay điểm đánh giá năng lực.</p>
+            <h2 class="text-2xl font-black text-slate-900 mt-2">Hướng khám phá dành cho bạn</h2>
+            <p class="text-sm text-slate-600 mt-1">Gợi ý từ 5 câu trả lời, chưa kết luận năng lực hay độ phù hợp nghề.</p>
           </div>
 
           <div id="discoverSummaryContent" class="discover-summary-content"></div>
 
+          <section class="journey-secondary-box mt-6" aria-labelledby="discoverFeedbackTitle">
+            <div>
+              <h3 id="discoverFeedbackTitle">Gợi ý này có gần với bạn?</h3>
+              <div class="discover-result-actions" role="group" aria-label="Phản hồi về nhận xét">
+                <button type="button" class="btn btn-outline btn-sm" data-discover-feedback="agree" aria-pressed="false">Khá giống mình</button>
+                <button type="button" class="btn btn-outline btn-sm" data-discover-feedback="partial" aria-pressed="false">Đúng một phần</button>
+                <button type="button" class="btn btn-outline btn-sm" data-discover-feedback="different" aria-pressed="false">Chưa giống lắm</button>
+              </div>
+              <p id="discoverFeedbackMessage" class="text-sm mt-2" aria-live="polite"></p>
+            </div>
+          </section>
+          <section class="journey-secondary-box mt-6" aria-labelledby="discoverContinueTitle">
+            <div>
+              <h3 id="discoverContinueTitle">Bạn hứng thú với kiểu công việc nào?</h3>
+              <p class="text-sm mt-2"><?=$me ? 'Khám phá thêm sở thích nghề nghiệp qua bài Holland.' : 'Tạo tài khoản để lưu kết quả và khám phá thêm qua bài Holland.'?></p>
+              <p id="discoverTransferStatus" class="text-sm mt-2" role="status"></p>
+              <div class="discover-result-actions">
+                <a id="discoverContinue" class="btn btn-primary" href="<?=url($me ? 'index.php?page=assessment' : 'index.php?page=register')?>"><?=$me ? 'Tiếp tục với Holland' : 'Lưu kết quả và tiếp tục'?></a>
+                <?php if (!$me): ?><a class="btn btn-outline" href="<?=url('index.php?page=login')?>">Mình đã có tài khoản</a><?php endif; ?>
+                <button id="discoverRetrySave" type="button" class="btn btn-outline" hidden>Thử lưu lại</button>
+              </div>
+            </div>
+          </section>
+
           <div class="discover-result-actions">
-            <a class="btn btn-primary btn-lg" id="discoverPrimaryCta" href="<?=url('index.php?page=lookup&tab=majors')?>">Tìm hiểu ngành học →</a>
+            <a class="btn btn-ghost" id="discoverPrimaryCta" href="<?=url('index.php?page=lookup&tab=majors')?>">Tìm hiểu ngành trước</a>
             <button type="button" class="btn btn-outline" id="discoverEditBtn">Sửa câu trả lời</button>
-            <a class="btn btn-ghost" href="<?=url('index.php?page=compare')?>">Sang bước So sánh</a>
           </div>
         </div>
       </div>
@@ -535,6 +651,8 @@ function discover_render_page(): void
     <script id="discoverBootstrapData" type="application/json"><?=json_encode([
         'questions' => $questions,
         'initial' => $saved,
+        'import_guest' => (bool)$importGuest,
+        'account_context' => (int)($me['id'] ?? 0),
         'urls' => [
             'lookup_majors' => url('index.php?page=lookup&tab=majors'),
             'compare' => url('index.php?page=compare'),

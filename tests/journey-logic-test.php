@@ -56,7 +56,7 @@ j_assert_eq(count($comboCodes), count(array_unique($comboCodes)), 'No duplicate 
 // 2. Step 1: Discover (5 questions, Q1 exact wording, 13 subjects + exclusive "Mình chưa rõ", max 3, no %)
 $discQs = discover_questions_catalog();
 j_assert_eq(5, count($discQs), 'Discover has exactly 5 questions');
-j_assert_eq('Bạn thích và học tốt những môn nào nhất?', $discQs[0]['text'], 'Discover Q1 matches exact required prompt');
+j_assert_eq('Bạn thích tìm hiểu những môn nào nhất?', $discQs[0]['text'], 'Discover Q1 asks interest separately from academic performance');
 j_assert_eq(13, count($discQs[0]['options']), 'Discover Q1 has 13 subjects');
 j_assert_eq('Mình chưa rõ', $discQs[0]['exclusive_option']['label'], 'Discover Q1 has exclusive option "Mình chưa rõ"');
 j_assert_eq(3, $discQs[0]['max'], 'Discover Q1 max is 3');
@@ -87,6 +87,26 @@ j_assert_true(count($summary['directions']) >= 1, 'Discover summary returns sugg
 $summaryJson = json_encode($summary, JSON_UNESCAPED_UNICODE);
 j_assert_true(strpos($summaryJson, '%') === false, 'Discover summary contains NO percentage match claims');
 j_assert_true(!empty($summary['next_step_tip']), 'Discover summary includes exploratory next_step_tip');
+j_assert_eq($summary, discover_build_summary($sanNorm), 'Discover summary is deterministic');
+j_assert_true(!empty($summary['open_question']), 'Discover explains what remains unknown');
+j_assert_eq(0, discover_build_summary([])['directions'][0]['score'], 'Empty answers do not fabricate matching evidence');
+$securitySummary = discover_build_summary(['q2_activities' => ['selected' => ['an_ninh_cong_dong', 'tinh_toan_phan_tich']], 'q4_values' => ['selected' => ['bao_ve_cong_dong']]]);
+j_assert_true(count($securitySummary['directions']) > 1, 'Community safety interest remains one of several exploration directions');
+$defenseSummary = discover_build_summary(['q2_activities' => ['selected' => ['quoc_phong_ky_luat', 'to_chuc_nhom']], 'q4_values' => ['selected' => ['bao_ve_cong_dong']]]);
+j_assert_true(count($defenseSummary['directions']) > 1, 'Discipline interest remains one of several exploration directions');
+$previousDraft = $_SESSION['discover_pending'] ?? null;
+unset($_SESSION['discover_pending']);
+j_assert_eq('fallback', discover_after_auth(7, 'fallback'), 'Ordinary authentication keeps its destination');
+$_SESSION['discover_pending'] = ['answers' => $sanNorm, 'completed' => true, 'expires_at' => time() + 60];
+if (journey_feature_enabled('discover_quick')) {
+    j_assert_eq('index.php?page=discover', discover_after_auth(7, 'fallback'), 'Authentication resumes the guest result');
+    j_assert_eq(7, $_SESSION['discover_pending']['owner_id'], 'Draft binds to the authenticated account');
+    j_assert_eq('fallback', discover_after_auth(8, 'fallback'), 'A different account cannot claim the bound draft');
+}
+$_SESSION['discover_pending']['expires_at'] = time() - 1;
+j_assert_eq(null, discover_pending_draft(), 'Expired guest drafts are removed');
+if ($previousDraft === null) unset($_SESSION['discover_pending']);
+else $_SESSION['discover_pending'] = $previousDraft;
 
 // 3. Step 2: Lookup (accent-insensitive search, nationwide provinces, combinations any/all, no 0 score)
 $meta = lookup_get_filter_metadata($pdo);

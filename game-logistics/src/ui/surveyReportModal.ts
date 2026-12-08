@@ -1,4 +1,5 @@
 import { buildCareerReport } from '../domain/assessment';
+import { DECISION_CHALLENGES } from '../domain/decisionChallenges';
 import { GameAction, GameState, ReflectionAnswers, SurveyAnswers } from '../domain/types';
 
 function escapeHtml(value: string): string {
@@ -184,6 +185,12 @@ export function renderReportModal(
           <div>Lý do xử lý SO-103: ${escapeHtml(report.selfReported.reflection?.exceptionReasoning ?? '—')}</div>
         </div>
         <h3 style="font-size:15px;margin:10px 0 6px;color:#38bdf8;">4. Gợi ý tìm hiểu thêm</h3>
+        <div class="card-box"><h3>Các lựa chọn và hệ quả đã cân nhắc</h3>
+          ${Object.entries(DECISION_CHALLENGES).map(([id, c]) => {
+            const option = c.options[state.decisions?.[id] ?? ''];
+            return `<p><strong>${c.title}:</strong> ${option ? `${option.label}. ${option.consequence}` : 'Chưa ghi nhận lựa chọn ở tình huống này.'}</p>`;
+          }).join('')}
+        </div>
         <div class="card-box"><ul style="margin:0 0 0 18px;padding:0;">${report.furtherLearning.map((x) => `<li>${x}</li>`).join('')}</ul></div>
       </div>
       <div class="modal-foot">

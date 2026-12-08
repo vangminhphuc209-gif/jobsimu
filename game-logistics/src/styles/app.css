@@ -145,6 +145,10 @@ table.wms-table th { background: #0f172a; color: #38bdf8; }
   background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
   padding: 12px 14px; margin-bottom: 12px;
 }
+.modal-body { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.decision-challenge .btn { display: block; width: 100%; margin: 10px 0; text-align: left; white-space: normal; font-size: 16px; }
+.modal-body .btn { min-height: 44px; }
+.modal-body input, .modal-body select, .modal-body textarea { font-size: 16px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
 .badge-ok { background: rgba(16,185,129,0.2); color: #34d399; }
 .badge-warn { background: rgba(245,158,11,0.2); color: #fbbf24; }

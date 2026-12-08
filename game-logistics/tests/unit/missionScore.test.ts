@@ -3,6 +3,7 @@ import { createInitialGameState } from '../../src/domain/scenarioData';
 import { reduceSession } from '../../src/domain/sessionReducer';
 import { buildMissionScore } from '../../src/domain/missionScore';
 import { EQUIPMENT_TASKS } from '../../src/domain/equipment';
+import { buildCareerReport } from '../../src/domain/assessment';
 
 describe('bounded task scores and exploratory career feedback', () => {
   it('does not score an empty or assisted-only shift', () => {
@@ -42,6 +43,12 @@ describe('bounded task scores and exploratory career feedback', () => {
     state.phase = 'completed';
     state.postSurvey = { interestLevel: 5 } as never;
     expect(buildMissionScore(state).exploration).toContain('Chưa đủ dữ liệu');
+  });
+  it('does not mark exception handling observed before a resolution', () => {
+    const state = legacyState();
+    state.evidence.push({ id: 'EV-1', type: 'REPORT_EXCEPTION', phase: 'exception', detail: 'Thiếu hàng', timestamp: 1 } as never);
+    const indicator = buildCareerReport(state).indicators.find(i => i.id === 'exception-handling');
+    expect(indicator?.status).toBe('not_observed');
   });
 });
 

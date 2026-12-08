@@ -1,6 +1,6 @@
 # ASSET AUDIT — LOGISTICS CAREER SIMULATOR
 
-> Cập nhật tự động bởi `scripts/validate-assets.mjs` lúc 2026-12-05T12:54:41.249Z.
+> Cập nhật tự động bởi `scripts/validate-assets.mjs` lúc 2026-12-08T14:43:36.027Z.
 > Tổng số tài nguyên đã kiểm định: **24** | Tổng dung lượng: **1570.5 KB** (< 15 MB budget).
 
 | Asset ID | Tên file | Nguồn | Giấy phép | Size (KB) | Triangles | SHA-256 (prefix) | Trạng thái |

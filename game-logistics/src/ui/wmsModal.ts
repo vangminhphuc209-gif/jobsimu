@@ -1,4 +1,6 @@
 import { getAvailableQty } from '../domain/scenarioData';
+import { DECISION_CHALLENGES } from '../domain/decisionChallenges';
+import { getMissionDisplay } from './missionGuidance';
 import { canAdvanceFromPhase } from '../domain/sessionReducer';
 import { GameAction, GameState, LocationId, SkuId } from '../domain/types';
 
@@ -30,7 +32,7 @@ export function renderWmsContent(
     const tFlags = state.tutorialFlags;
     bodyHtml = `
       <div class="card-box">
-        <strong>Trạng thái ca làm việc:</strong> <span class="badge badge-warn">${state.phase.toUpperCase()}</span>
+        <strong>Trạng thái ca làm việc:</strong> <span class="badge badge-warn">${getMissionDisplay(state).stepLabel}</span>
         <p style="margin:6px 0 0;color:#cbd5e1;">
           ${advanceCheck.ok ? '✅ Đủ điều kiện chuyển sang bước tiếp theo.' : `⏳ ${advanceCheck.reason}`}
         </p>
@@ -220,6 +222,8 @@ export function renderWmsContent(
     bodyHtml = bodyHtml.replace(/<button([^>]*id="btn-put-[^>]+)>.*?<\/button>/g, '<span class="badge badge-warn">Dùng xe nâng → ô đích</span>');
     bodyHtml += '<p>Quét nhãn pallet ở khu nhập bằng E. Xe nâng: E vào/ra, WASD lái, R/F nâng hạ, G nhận/đặt. Các ô sàn A01, B01, HOLD-01 là đích lưu kho.</p>';
   }
+  const challenges = Object.entries(DECISION_CHALLENGES).filter(([, c]) => c.phase === state.phase);
+  bodyHtml += challenges.map(([id, c]) => `<section class="card-box decision-challenge"><h3>${c.title}</h3><p>${c.situation}</p>${state.decisions?.[id] ? `<p><strong>Hệ quả cần theo dõi:</strong> ${c.options[state.decisions[id]]?.consequence ?? ''}</p>` : Object.entries(c.options).map(([choice, o]) => `<button class="btn" data-challenge="${id}" data-choice="${choice}">${o.label}</button>`).join('')}<p>Hoạt động mở rộng để luyện cân nhắc; không cộng điểm phù hợp nghề.</p></section>`).join('');
   container.innerHTML = `
     <div class="modal-card">
       <div class="modal-head">
@@ -232,6 +236,7 @@ export function renderWmsContent(
   `;
 
   container.querySelector('#wms-close-btn')?.addEventListener('click', onClose);
+  container.querySelectorAll<HTMLButtonElement>('[data-challenge]').forEach(btn => btn.addEventListener('click', () => dispatch({ type: 'SCENARIO_DECISION', challengeId: btn.dataset.challenge!, choice: btn.dataset.choice! })));
   container.querySelectorAll<HTMLButtonElement>('.wms-tab').forEach((btn) => {
     btn.addEventListener('click', () => onTabChange(btn.dataset.tab as WmsTab));
   });

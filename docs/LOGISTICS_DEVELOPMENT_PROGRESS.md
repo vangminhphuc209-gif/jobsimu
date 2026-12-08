@@ -43,3 +43,10 @@
 - Đã đạt: build/typecheck; 14/14 Vitest; 12 suite PHP regression; kiểm thử PHP tour/replay; HTTP toàn ca giả lập và quyền/retry/concurrency; trình duyệt hoàn thành 5 bài đánh giá, responsive 1440/768/360; thao tác xe nâng thật đưa PAL-NB-GOOD đến A01, pause/exit/reload. HTTP replay không thay thế kiểm thử gameplay toàn ca.
 - Chưa merge/deploy. Còn kiểm chứng toàn ca 3D trong một phiên, thiết bị trình diễn và trải nghiệm học sinh. Xe kéo/rơ-moóc động và xuất phần SO-103 chưa triển khai. Không tuyên bố đạt toàn bộ yêu cầu nghiệm thu.
 - Chi tiết kiến trúc, migration/rollback, kịch bản demo và giới hạn: [LOGISTICS_JOURNEY_RELEASE.md](LOGISTICS_JOURNEY_RELEASE.md).
+
+## 2026-12-08 — Rà soát bằng chứng và hồ sơ hướng nghiệp
+
+- Nhánh `codex/logistics-evidence-upgrade`, base `7a0576a39f0972eaa4a705a6ae257859d592a465`. Chưa merge hoặc deploy production.
+- Báo cáo khảo sát có tóm tắt dễ đọc từng bài và tổng hợp 5 bài; ngành gợi ý nhanh chỉ hiển thị khi liên kết danh mục đã được duyệt và không có xung đột. Điểm kỳ thi tự khai được nhập trong form hồ sơ học tập, không dùng để dự đoán trúng tuyển.
+- Game 3D tiếp tục báo cáo hành vi quan sát, hỗ trợ và tự phản tư riêng; một ca mô phỏng không đủ để kết luận phù hợp ngành.
+- Kiểm tra tại repo: typecheck, 18 unit test, build, 24 asset hợp lệ; 9 ca kiểm thử báo cáo tích lũy và các suite PHP regression đã chạy đạt. Không kiểm thử trình duyệt trong đợt này theo quy định AGENTS.md hiện hành.

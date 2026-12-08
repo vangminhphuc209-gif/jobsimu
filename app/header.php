@@ -20,11 +20,8 @@ $isPlanActive = in_array($navCurrentPage, ['plan', 'plan-share', 'ai-roadmap', '
   <meta name="description" content="Nền tảng khám phá bản thân và định hướng nghề nghiệp bằng dữ liệu mở, trắc nghiệm chuẩn hóa và trải nghiệm thực tế dành cho học sinh THPT Việt Nam">
   <meta name="theme-color" content="#6D28D9">
   <title><?=e($pageTitle ?? $site)?> · <?=e($site)?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?=url('assets/css/app.css')?>">
-  <link rel="stylesheet" href="<?=url('assets/css/guided-tour.css')?>">
+  <link rel="stylesheet" href="<?=e(url('assets/css/app.css').'?v='.filemtime(__DIR__.'/../assets/css/app.css'))?>">
+  <?php if ($me): ?><link rel="stylesheet" href="<?=url('assets/css/guided-tour.css')?>"><?php endif; ?>
 </head>
 <body>
   <!-- Skip link for keyboard accessibility -->
@@ -100,14 +97,6 @@ $useJourney4StepNav = function_exists('journey_feature_enabled') && journey_feat
             </svg>
           </button>
           <div id="menu-discover" class="dropdown-menu" role="menu">
-            <?php if (journey_feature_enabled('discover_quick')): ?>
-            <a href="<?=url('index.php?page=discover')?>" class="dropdown-item" role="menuitem" <?= $navCurrentPage === 'discover' ? 'aria-current="page"' : '' ?>>
-              <div>
-                <strong>Khám phá nhanh (5 câu · bổ sung)</strong>
-                <span class="item-desc">Gợi mở nhanh môn học, hoạt động &amp; ưu tiên cá nhân</span>
-              </div>
-            </a>
-            <?php endif; ?>
             <a href="<?=url('index.php?page=assessment-hub')?>" class="dropdown-item" role="menuitem" <?= in_array($navCurrentPage, ['assessment-hub', 'assessment', 'test-big5', 'test-caas', 'test-mbti', 'test-eq', 'constraints', 'soka-mirror'], true) ? 'aria-current="page"' : '' ?>>
               <div>
                 <strong>Các bài đánh giá chuẩn hóa</strong>
@@ -336,9 +325,6 @@ $useJourney4StepNav = function_exists('journey_feature_enabled') && journey_feat
       <!-- Mobile Category 1: Khám phá bản thân -->
       <div>
         <div class="mobile-nav-group-title">1. Khám phá bản thân</div>
-        <?php if (journey_feature_enabled('discover_quick')): ?>
-        <a href="<?=url('index.php?page=discover')?>" class="mobile-nav-link <?= $currentPage === 'discover' ? 'active' : '' ?>">Khám phá nhanh (5 câu · bổ sung)</a>
-        <?php endif; ?>
         <a href="<?=url('index.php?page=assessment-hub')?>" class="mobile-nav-link <?= in_array($currentPage, ['assessment-hub', 'assessment'], true) ? 'active' : '' ?>">Các bài đánh giá chuẩn hóa</a>
         <a href="<?=url('index.php?page=assessment-report')?>" class="mobile-nav-link <?= in_array($currentPage, ['assessment-report', 'result'], true) ? 'active' : '' ?>">Báo cáo tổng hợp</a>
       </div>

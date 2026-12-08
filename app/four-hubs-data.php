@@ -195,6 +195,23 @@ function four_hub_activity(int $userId, int $limit = 30): array
             ];
         }
     }
+    try {
+        $stmt = db()->prepare("SELECT s.id,s.finished_at,r.source_mode,r.summary_json,r.reflection_json FROM logistics_sessions s JOIN logistics_reports r ON r.session_id=s.id WHERE s.user_id=? AND s.status='completed' AND r.source_mode='server-validated' ORDER BY s.finished_at DESC,s.id DESC LIMIT " . $limit);
+        $stmt->execute([$userId]);
+        foreach ($stmt->fetchAll() as $row) {
+            $report = four_hub_json_object($row['summary_json']);
+            $reflection = four_hub_json_object($row['reflection_json']);
+            $items[] = [
+                'mode'=>'3D', 'id'=>$row['id'], 'title'=>'Logistics — Hành trình của một đơn hàng',
+                'career_slug'=>'chuyen-vien-logistics', 'completed_at'=>$row['finished_at'], 'status'=>'completed',
+                'skills'=>[], 'competencies'=>['scope'=>'Hoàn thành chuỗi nghiệp vụ kho trong mô phỏng; không xác nhận năng lực nghề.', 'hints'=>(int)($report['hints']??0), 'decisions'=>$report['decisions']??[], 'knowledge_check'=>$report['knowledge_check']??null],
+                'reflection_feeling'=>null, 'reflection_note'=>is_string($reflection['hardestPart']??null)?$reflection['hardestPart']:'',
+                'report'=>$report, 'source_mode'=>'server-validated',
+            ];
+        }
+    } catch (PDOException $error) {
+        // Optional Logistics tables are absent on older installations.
+    }
     usort($items, static function (array $a, array $b): int {
         $comparison = strcmp($b['completed_at'], $a['completed_at']);
         return $comparison !== 0 ? $comparison : strcmp($b['mode'] . $b['id'], $a['mode'] . $a['id']);

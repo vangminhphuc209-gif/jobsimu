@@ -54,7 +54,12 @@ function makeSignMesh(
   ctx.lineWidth = 6;
   ctx.strokeRect(4, 4, 504, 120);
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 34px system-ui, sans-serif';
+  let fontSize = 34;
+  ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  while (ctx.measureText(text).width > 464 && fontSize > 12) {
+    fontSize -= 1;
+    ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 256, 64);
@@ -63,9 +68,16 @@ function makeSignMesh(
   const mat = new StandardMaterial(`${name}-mat`, scene);
   mat.diffuseTexture = tex;
   mat.emissiveTexture = tex;
-  mat.backFaceCulling = false;
+  mat.backFaceCulling = true;
   plane.material = mat;
   plane.isPickable = false;
+  // A second front face rotated outward avoids mirrored text on the reverse side.
+  const reverse = MeshBuilder.CreatePlane(`${name}-reverse`, { width: w, height: h }, scene);
+  reverse.parent = plane;
+  reverse.rotation.y = Math.PI;
+  reverse.position.z = 0.01;
+  reverse.material = mat;
+  reverse.isPickable = false;
   return plane;
 }
 
@@ -200,6 +212,7 @@ function createRack(
 }
 
 export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Promise<BuiltWorld> {
+  const modelLoads: Promise<TransformNode>[] = [];
   const interactables: AbstractMesh[] = [];
   const npcRoots = new Map<string, TransformNode>();
 
@@ -260,25 +273,25 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   roof.isPickable = false;
 
   // Zone A: Office WMS Desk + Computer + Sample Barcode Box + Supervisor NPC
-  await placeGlb(scene, 'desk.glb', new Vector3(4.8, 0, 2.2), 0, 1.4, {
+  modelLoads.push(placeGlb(scene, 'desk.glb', new Vector3(4.8, 0, 2.2), 0, 1.4, {
     interactId: 'WMS-PC-01',
     interactLabel: 'Máy tính Hệ thống WMS',
     interactKind: 'wms',
     locationId: 'WMS-PC-01',
-  }, true);
-  await placeGlb(scene, 'computer-screen.glb', new Vector3(4.8, 0.9, 2.2), 0, 1.3, {
+  }, true));
+  modelLoads.push(placeGlb(scene, 'computer-screen.glb', new Vector3(4.8, 0.9, 2.2), 0, 1.3, {
     interactId: 'WMS-PC-01',
     interactLabel: 'Mở Hệ thống Quản lý kho (WMS)',
     interactKind: 'wms',
     locationId: 'WMS-PC-01',
-  });
-  await placeGlb(scene, 'chair-desk.glb', new Vector3(4.8, 0, 3.1), Math.PI, 1.3);
-  await placeGlb(scene, 'cardboard-open.glb', new Vector3(2.2, 0, 1.8), 0.2, 1.3, {
+  }));
+  modelLoads.push(placeGlb(scene, 'chair-desk.glb', new Vector3(4.8, 0, 3.1), Math.PI, 1.3));
+  modelLoads.push(placeGlb(scene, 'cardboard-open.glb', new Vector3(2.2, 0, 1.8), 0.2, 1.3, {
     interactId: 'TEST-SKU-01',
     interactLabel: 'Kiện hàng mẫu (Quét thử mã)',
     interactKind: 'scan-sample',
     sku: 'NB-01',
-  }, true);
+  }, true));
 
   const supRoot = await placeGlb(scene, 'npc-supervisor.glb', new Vector3(6.5, 0, 2.6), -Math.PI / 2, 1.5, {
     interactId: 'supervisor',
@@ -288,26 +301,26 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   npcRoots.set('supervisor', supRoot);
 
   // Zone B: Receiving (IN-01) + Conveyor + Scanner + Delivery Van
-  await placeGlb(scene, 'door-wide-open.glb', new Vector3(16, 0, 0.3), 0, 1.5);
-  await placeGlb(scene, 'conveyor-stripe.glb', new Vector3(16, 0, 3.2), Math.PI / 2, 1.6, {
+  modelLoads.push(placeGlb(scene, 'door-wide-open.glb', new Vector3(16, 0, 0.3), 0, 1.5));
+  modelLoads.push(placeGlb(scene, 'conveyor-stripe.glb', new Vector3(16, 0, 3.2), Math.PI / 2, 1.6, {
     interactId: 'IN-01',
     interactLabel: 'Trạm Nhập hàng & Kiểm đếm (IN-01)',
     interactKind: 'station',
     locationId: 'IN-01',
-  }, true);
-  await placeGlb(scene, 'scanner-high.glb', new Vector3(18.2, 0, 3.2), 0, 1.5, {
+  }, true));
+  modelLoads.push(placeGlb(scene, 'scanner-high.glb', new Vector3(18.2, 0, 3.2), 0, 1.5, {
     interactId: 'IN-01',
     interactLabel: 'Máy quét mã khu nhập hàng (IN-01)',
     interactKind: 'station',
     locationId: 'IN-01',
-  }, true);
-  await placeGlb(scene, 'box-large.glb', new Vector3(14.3, 0, 3.0), 0, 1.4, {
+  }, true));
+  modelLoads.push(placeGlb(scene, 'box-large.glb', new Vector3(14.3, 0, 3.0), 0, 1.4, {
     interactId: 'IN-01',
     interactLabel: 'Lô hàng chờ kiểm đếm (IN-01)',
     interactKind: 'station',
     locationId: 'IN-01',
-  }, true);
-  await placeGlb(scene, 'delivery-van.glb', new Vector3(24, 0, 2.5), Math.PI / 2, 1.25, undefined, true);
+  }, true));
+  modelLoads.push(placeGlb(scene, 'delivery-van.glb', new Vector3(24, 0, 2.5), Math.PI / 2, 1.25, undefined, true));
 
   const workerRoot = await placeGlb(scene, 'npc-worker.glb', new Vector3(19.6, 0, 3.8), -Math.PI / 3, 1.5, {
     interactId: 'worker',
@@ -322,44 +335,44 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   createRack(scene, 'C01', 17.5, 9.5, new Color3(0.45, 0.62, 0.38), 'PN-03', interactables);
 
   // Zone D: Quarantine HOLD-01
-  await placeGlb(scene, 'warning-traffic.glb', new Vector3(23.5, 0, 8.5), 0, 1.4);
-  await placeGlb(scene, 'warning-traffic.glb', new Vector3(27.5, 0, 8.5), 0, 1.4);
-  await placeGlb(scene, 'cardboard-closed.glb', new Vector3(25.5, 0, 11), 0.3, 1.6, {
+  modelLoads.push(placeGlb(scene, 'warning-traffic.glb', new Vector3(23.5, 0, 8.5), 0, 1.4));
+  modelLoads.push(placeGlb(scene, 'warning-traffic.glb', new Vector3(27.5, 0, 8.5), 0, 1.4));
+  modelLoads.push(placeGlb(scene, 'cardboard-closed.glb', new Vector3(25.5, 0, 11), 0.3, 1.6, {
     interactId: 'HOLD-01',
     interactLabel: 'Khu cách ly hàng lỗi (HOLD-01)',
     interactKind: 'station',
     locationId: 'HOLD-01',
-  }, true);
+  }, true));
 
   // Zone E: Packing PACK-01
-  await placeGlb(scene, 'conveyor-long.glb', new Vector3(7, 0, 18.8), Math.PI / 2, 1.6, {
+  modelLoads.push(placeGlb(scene, 'conveyor-long.glb', new Vector3(7, 0, 18.8), Math.PI / 2, 1.6, {
     interactId: 'PACK-01',
     interactLabel: 'Bàn Đóng gói & In nhãn (PACK-01)',
     interactKind: 'station',
     locationId: 'PACK-01',
-  }, true);
-  await placeGlb(scene, 'screen-wide.glb', new Vector3(10.5, 0, 18.8), Math.PI, 1.4, {
+  }, true));
+  modelLoads.push(placeGlb(scene, 'screen-wide.glb', new Vector3(10.5, 0, 18.8), Math.PI, 1.4, {
     interactId: 'PACK-01',
     interactLabel: 'Trạm kiểm tra đóng gói (PACK-01)',
     interactKind: 'station',
     locationId: 'PACK-01',
-  }, true);
-  await placeGlb(scene, 'box-small.glb', new Vector3(5.2, 0, 18.8), 0, 1.4);
+  }, true));
+  modelLoads.push(placeGlb(scene, 'box-small.glb', new Vector3(5.2, 0, 18.8), 0, 1.4));
 
   // Zone F: Dispatch OUT-01
-  await placeGlb(scene, 'door-wide-open.glb', new Vector3(24, 0, 21.6), Math.PI, 1.5);
-  await placeGlb(scene, 'delivery-truck.glb', new Vector3(27, 0, 18.8), -Math.PI / 2, 1.2, {
+  modelLoads.push(placeGlb(scene, 'door-wide-open.glb', new Vector3(24, 0, 21.6), Math.PI, 1.5));
+  modelLoads.push(placeGlb(scene, 'delivery-truck.glb', new Vector3(27, 0, 18.8), -Math.PI / 2, 1.2, {
     interactId: 'OUT-01',
     interactLabel: 'Cửa Xuất hàng & Bàn giao (OUT-01)',
     interactKind: 'station',
     locationId: 'OUT-01',
-  }, true);
-  await placeGlb(scene, 'shipping-container.glb', new Vector3(21, 0, 19.5), 0, 1.15, {
+  }, true));
+  modelLoads.push(placeGlb(scene, 'shipping-container.glb', new Vector3(21, 0, 19.5), 0, 1.15, {
     interactId: 'OUT-01',
     interactLabel: 'Khu tập kết xuất hàng (OUT-01)',
     interactKind: 'station',
     locationId: 'OUT-01',
-  }, true);
+  }, true));
 
   const driverRoot = await placeGlb(scene, 'npc-driver.glb', new Vector3(23.5, 0, 18.5), Math.PI, 1.5, {
     interactId: 'driver',
@@ -370,6 +383,22 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
 
   buildEquipment(scene, 'forklift', 15, 13);
   buildEquipment(scene, 'tug', 19.5, 13);
+
+  // Shared materials and original geometry keep the safety zone visually consistent.
+  const safetyPaint = makeMat(scene, 'safety-paint', Color3.FromHexString('#facc15'));
+  const safetyRubber = makeMat(scene, 'safety-rubber', Color3.FromHexString('#172033'));
+  for (const x of [23.5, 27.5]) {
+    for (const z of [8.5, 12.5]) {
+      const post = MeshBuilder.CreateCylinder(`hold-bollard-${x}-${z}`, { diameter: .18, height: .85, tessellation: 8 }, scene);
+      post.position.set(x,.425,z); post.material=safetyPaint; post.checkCollisions=true; post.isPickable=false;
+      const base = MeshBuilder.CreateCylinder(`hold-base-${x}-${z}`, { diameter: .35, height: .1, tessellation: 8 }, scene);
+      base.position.set(x,.05,z); base.material=safetyRubber; base.isPickable=false;
+    }
+  }
+  const safetySign = makeSignMesh(scene,'hold-safety-sign','HÀNG CÁCH LY · KHÔNG XUẤT',3,.6,'#422006','#facc15');
+  safetySign.position.set(25.5,1.8,12.5);
+
+  await Promise.all(modelLoads);
 
   // Collect all pickable meshes from loaded GLBs too
   for (const m of scene.meshes) {

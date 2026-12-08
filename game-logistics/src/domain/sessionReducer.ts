@@ -1,4 +1,5 @@
 import { PALLETS, transportError } from './transport';
+import { DECISION_CHALLENGES } from './decisionChallenges';
 import { EQUIPMENT_TASKS, equipmentProgress } from './equipment';
 import { getAvailableQty } from './scenarioData';
 import { GameAction, GameState, Phase, ReducerResult, SkuId } from './types';
@@ -137,6 +138,15 @@ export function canAdvanceFromPhase(state: GameState): { ok: boolean; reason: st
 export function reduceSession(state: GameState, action: GameAction): ReducerResult {
   if (state.phase === 'completed') return reject(state, action.type, 'Ca đã kết thúc. Hãy bắt đầu ca mới.');
   switch (action.type) {
+    case 'SCENARIO_DECISION': {
+      const challenge = DECISION_CHALLENGES[action.challengeId];
+      const option = challenge?.options[action.choice];
+      if (!challenge || !option || challenge.phase !== state.phase || state.decisions?.[action.challengeId]) return reject(state, action.type, 'Tình huống chưa mở hoặc đã được ghi nhận.');
+      const next = cloneState(state); next.seq++;
+      next.decisions = { ...next.decisions, [action.challengeId]: action.choice };
+      recordEvidence(next, 'DECISION_' + action.challengeId, option.label + ' — ' + option.consequence);
+      return { state: next, accepted: true, message: option.consequence, event: { type: action.type, payload: { challengeId: action.challengeId, choice: action.choice } } };
+    }
     case 'FORKLIFT_ENTER':
     case 'FORKLIFT_EXIT': {
       if (!state.transport || !['briefing','putaway'].includes(state.phase)) return reject(state, action.type, 'Luyện lái ở đầu ca hoặc vận chuyển ở bước Lưu kho.');
@@ -495,9 +505,11 @@ export function reduceSession(state: GameState, action: GameAction): ReducerResu
     }
 
     case 'USE_HINT': {
+      if (action.phase !== state.phase || !Number.isInteger(action.level) || action.level < 1 || action.level > 3) return reject(state, action.type, 'Gợi ý không thuộc bước hiện tại.');
       const next = cloneState(state);
       next.seq += 1;
       next.metrics.hintsUsed += 1;
+      recordEvidence(next, 'USE_HINT', `Dùng gợi ý mức ${action.level} ở bước ${state.phase}.`);
       return {
         state: next,
         accepted: true,

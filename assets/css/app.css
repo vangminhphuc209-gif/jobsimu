@@ -572,6 +572,30 @@
   }
 }
 
+/* Assessment pages use a dark heading; override the shared light .page-head gradient. */
+.page-head.assessment-dark-head {
+  background: #0f172a;
+  color: #fff;
+}
+.page-head.assessment-dark-head p {
+  color: #cbd5e1;
+}
+.page-head.assessment-dark-head .breadcrumb {
+  color: #cbd5e1;
+}
+.page-head.assessment-dark-head .breadcrumb a,
+.page-head.assessment-dark-head .breadcrumb [aria-current="page"] {
+  color: #f8fafc;
+}
+.page-head.assessment-dark-head .btn-outline {
+  color: #fff;
+  border-color: #94a3b8;
+  background: rgba(255,255,255,.12);
+}
+.page-head.assessment-dark-head .btn-outline:hover {
+  background: rgba(255,255,255,.22);
+}
+
 /* ==========================================================================
    PAGE HEADINGS, BREADCRUMBS & SECTION HEADINGS
    ========================================================================== */
@@ -2813,4 +2837,14 @@ button[data-add-compare].is-added {
     height: 100px;
     gap: 0.5rem;
   }
+}
+.assessment-report-readable .text-xs,
+.assessment-report-readable .text-\[11px\] {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.assessment-report-readable .text-\[10px\] {
+  font-size: 0.8125rem;
+  line-height: 1.4;
 }

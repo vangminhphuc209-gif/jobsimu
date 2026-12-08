@@ -17,6 +17,11 @@ function logistics_replay_action(array $s, string $type, array $a, int $seq): ar
     $orders=['SO-101'=>['NB-01'=>6,'BT-02'=>4],'SO-102'=>['PN-03'=>5]];
     $shelves=['NB-01'=>'A01','BT-02'=>'B01','PN-03'=>'C01'];
     switch($type) {
+    case 'SCENARIO_DECISION':
+        $rules=['packaging'=>['packing',['fitted','spacious']], 'priority'=>['exception',['partial','wait']], 'handover'=>['dispatch',['written','joint']]];
+        $id=$a['challengeId']??''; $choice=$a['choice']??'';
+        logistics_check(is_string($id)&&isset($rules[$id])&&$phase===$rules[$id][0]&&is_string($choice)&&in_array($choice,$rules[$id][1],true)&&!isset($s['decisions'][$id]),'Invalid or repeated decision');
+        $s['decisions'][$id]=$choice;break;
     case 'SUBMIT_PRE_SURVEY':
         logistics_check($phase==='briefing' && logistics_survey_valid($a['answers']??null),'Invalid pre-survey');$s['pre']=$a['answers'];break;
     case 'TALK_NPC':
@@ -98,6 +103,6 @@ function logistics_verified_report(array $s): array {
     return ['rubric_version'=>'logistics-rubric-v3','scenario_version'=>'logistics-v1.1',
       'task_points'=>['receiving'=>15,'putaway'=>15,'picking'=>15,'packing'=>10,'exception'=>15,'dispatch'=>10,'forklift'=>$s['equipment']['forklift']===3?10:0,'tug'=>$s['equipment']['tug']===3?10:0],
       'total'=>80+($s['equipment']['forklift']===3?10:0)+($s['equipment']['tug']===3?10:0),
-      'evidence'=>$s['evidence'],'hints'=>$s['hints'],'knowledge_check'=>$s['knowledge'],
+      'evidence'=>$s['evidence'],'hints'=>$s['hints'],'knowledge_check'=>$s['knowledge'],'decisions'=>$s['decisions']??[],
       'limits'=>['business'=>'server-validated','geometry'=>'client-reported','interest'=>'self-reported','career_fit_percent'=>null]];
 }

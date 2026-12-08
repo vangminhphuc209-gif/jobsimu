@@ -34,6 +34,14 @@ function four_hub_ai_context(int $userId): array {
     foreach (four_hub_latest_psychometrics($userId) as $type => $row) {
         $context['psychometrics'][$type] = ['code' => $row['result_code'], 'scores' => json_decode($row['scores_json'], true) ?: [], 'completed_at' => $row['completed_at']];
     }
+    require_once __DIR__ . '/assessment-feedback.php';
+    $academic = assessment_get_academic_profile($userId);
+    $context['academic'] = [
+        'subject_scores' => array_filter($academic['subject_scores'], static fn($v): bool => $v !== null),
+        'academic_year' => $academic['academic_year'],
+        'semester' => $academic['semester'],
+        'other_exam_self_reported' => $academic['other_exam'],
+    ];
     foreach (four_hub_activity($userId, 5) as $row) {
         $context['experiences'][] = [
             'mode' => $row['mode'], 'career' => $row['title'], 'completed_at' => $row['completed_at'],

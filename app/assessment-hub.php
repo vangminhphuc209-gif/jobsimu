@@ -5,6 +5,13 @@ require_once __DIR__.'/assessment-feedback.php';
 require_login();
 $studentId = (int)user()['id'];
 
+if ($page === 'assessment-report-ai') {
+    if (!is_post()) { http_response_code(405); exit; }
+    verify_csrf();
+    $_SESSION['assessment_report_ai'] = assessment_generate_ai_report($studentId);
+    redirect('index.php?page=assessment-report#ai-analysis');
+}
+
 // Handle student reflection feedback save
 if ($page === 'assessment-reflection-save' && is_post()) {
     verify_csrf();
@@ -20,8 +27,11 @@ if ($page === 'assessment-reflection-save' && is_post()) {
 // Handle student academic profile save
 if ($page === 'academic-profile-save' && is_post()) {
     verify_csrf();
-    assessment_save_academic_profile($studentId, $_POST);
-    flash('success', 'Đã cập nhật điểm học kỳ và điều kiện học tập của bạn.');
+    if (assessment_save_academic_profile($studentId, $_POST)) {
+        flash('success', 'Đã cập nhật điểm học kỳ và điều kiện học tập của bạn.');
+    } else {
+        flash('error', 'Chưa lưu được hồ sơ học tập. Vui lòng thử lại.');
+    }
     redirect('index.php?page=assessment-report');
 }
 

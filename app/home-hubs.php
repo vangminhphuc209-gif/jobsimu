@@ -218,18 +218,22 @@ require ROOT_PATH . '/app/header.php';
     <div>
       <span class="badge badge-purple mb-4">✦ Nền tảng hướng nghiệp dành cho học sinh Việt Nam</span>
       <h1 class="page-title text-3xl md:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-tight mb-4">
-        Hiểu mình hôm nay.<br>
-        <span class="gradient-text">Chủ động thiết kế tương lai.</span>
+        Chưa biết mình muốn đi hướng nào?<br>
+        <span class="gradient-text">Bắt đầu từ điều bạn thích.</span>
       </h1>
       <p class="text-base md:text-lg text-slate-600 leading-relaxed mb-6 max-w-xl">
-        Mỗi lựa chọn bắt đầu từ một lần khám phá. Tìm hiểu nghề nghiệp, lắng nghe bản thân qua các công cụ đo lường tiêu chuẩn, thử sức qua tình huống thực tế và xây dựng lộ trình của riêng bạn.
+        <?php if (journey_feature_enabled('discover_quick')): ?>
+          Trả lời 5 câu hỏi về sở thích, cách bạn làm việc và điều đang phân vân. Nhận gợi ý có giải thích để khám phá bản thân — chưa cần đăng ký.
+        <?php else: ?>
+          Khám phá nhanh đang chuẩn bị. Bạn vẫn có thể tìm hiểu nghề nghiệp và các bài đánh giá hiện có.
+        <?php endif; ?>
       </p>
       <div class="hero-actions flex flex-wrap items-center gap-3 mb-6">
-        <a class="btn btn-primary btn-lg" href="<?=url('index.php?page=careers')?>">
-          Bắt đầu khám phá nghề →
+        <a class="btn btn-primary btn-lg" href="<?=url('index.php?page=' . (journey_feature_enabled('discover_quick') ? 'discover' : 'careers'))?>">
+          Khám phá bản thân →
         </a>
-        <a class="btn btn-outline btn-lg" href="<?=url('index.php?page=register')?>">
-          Tạo tài khoản miễn phí
+        <a class="btn btn-outline btn-lg" href="<?=url('index.php?page=login')?>">
+          Mình đã có tài khoản
         </a>
       </div>
       <div class="trust-row flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-slate-500">

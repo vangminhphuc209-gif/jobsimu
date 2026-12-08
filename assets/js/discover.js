@@ -27,6 +27,12 @@
   const nextBtn = document.getElementById('discoverNextBtn');
   const summaryContent = document.getElementById('discoverSummaryContent');
   const editBtn = document.getElementById('discoverEditBtn');
+  const continueLink = document.getElementById('discoverContinue');
+  const transferStatus = document.getElementById('discoverTransferStatus');
+  const retrySave = document.getElementById('discoverRetrySave');
+  let importGuest = Boolean(bootstrap.import_guest);
+  let saving = false;
+  let guestReady = false;
 
   function esc(str) {
     return String(str || '')
@@ -44,9 +50,9 @@
     summary: null,
   };
 
-  // Load saved state: prefer server for logged-in user, merge/fallback localStorage
+  // Keep unfinished edits in this tab; authenticated imports take precedence.
   try {
-    const localRaw = localStorage.getItem(storageKey);
+    const localRaw = sessionStorage.getItem(storageKey);
     if (localRaw) {
       const parsed = JSON.parse(localRaw);
       if (parsed && typeof parsed === 'object') {
@@ -60,12 +66,10 @@
     }
   } catch (e) {}
 
-  if (bootstrap.initial && bootstrap.initial.answers) {
+  if (bootstrap.initial && bootstrap.initial.answers && (importGuest || state.completed || !Object.keys(state.answers).length)) {
     state.answers = bootstrap.initial.answers;
-    if (bootstrap.initial.completed && bootstrap.initial.summary) {
-      state.completed = true;
-      state.summary = bootstrap.initial.summary;
-    }
+    state.completed = Boolean(bootstrap.initial.completed);
+    state.summary = bootstrap.initial.summary || null;
   }
 
   function ensureEntry(qid) {
@@ -80,7 +84,7 @@
 
   function saveLocal() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(state));
+      sessionStorage.setItem(storageKey, JSON.stringify(state));
     } catch (e) {}
   }
 
@@ -102,28 +106,88 @@
           csrf: csrfToken,
           answers: state.answers,
           completed: Boolean(completed),
+          import_guest: importGuest,
+          account_context: Number(bootstrap.account_context) || 0,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Không thể lưu lúc này.');
       }
-      state.answers = data.answers || state.answers;
       state.summary = data.summary || state.summary;
+      if (!isLoggedIn) guestReady = true;
       saveLocal();
       if (saveHint) {
         saveHint.textContent = data.saved_to_server
           ? 'Đã lưu vào tài khoản của bạn'
-          : 'Đã lưu tạm trên trình duyệt thiết bị này';
+          : 'Đã giữ kết quả trong phiên này để tiếp tục đăng ký';
       }
       return data;
     } catch (err) {
       if (saveHint) {
-        saveHint.textContent = 'Chưa đồng bộ được máy chủ — bản nháp vẫn được giữ trên trình duyệt.';
+        saveHint.textContent = 'Chưa lưu được kết quả. Hãy kiểm tra kết nối hoặc tải lại trang nếu tài khoản đã thay đổi.';
       }
       return null;
     }
   }
+
+  async function completeDiscovery() {
+    if (saving) return;
+    saving = true;
+    nextBtn.disabled = skipBtn.disabled = prevBtn.disabled = true;
+    questionBody.inert = true;
+    state.completed = false;
+    const result = await syncServer(true);
+    saving = false;
+    questionBody.inert = false;
+    nextBtn.disabled = skipBtn.disabled = false;
+    prevBtn.disabled = state.index === 0;
+    if (result) {
+      state.completed = true;
+      saveLocal();
+      renderResult(result.summary);
+    }
+  }
+
+  async function importDraft() {
+    if (!importGuest || saving) return;
+    saving = true;
+    continueLink.setAttribute('aria-disabled', 'true');
+    editBtn.disabled = true;
+    retrySave.hidden = true;
+    transferStatus.textContent = 'Đang lưu kết quả khám phá vào tài khoản…';
+    const result = await syncServer(state.completed);
+    saving = false;
+    if (result && result.saved_to_server) {
+      importGuest = false;
+      continueLink.removeAttribute('aria-disabled');
+      editBtn.disabled = false;
+      transferStatus.textContent = 'Kết quả khám phá ban đầu đã được lưu. Bạn có thể tiếp tục với Holland.';
+      try { sessionStorage.removeItem('jobsimu_discover_v1_guest'); } catch (e) {}
+    } else {
+      transferStatus.textContent = 'Chưa lưu được vào tài khoản. Hãy thử lại trước khi tiếp tục; bản nháp vẫn được giữ trong phiên này.';
+      retrySave.hidden = false;
+    }
+  }
+  continueLink?.addEventListener('click', event => {
+    if (importGuest || (!isLoggedIn && !guestReady)) event.preventDefault();
+  });
+  resultView.querySelectorAll('a[href*="page=login"]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (!guestReady) event.preventDefault();
+    });
+  });
+  retrySave?.addEventListener('click', importDraft);
+  document.querySelectorAll('[data-discover-feedback]').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-discover-feedback]').forEach(other => {
+        other.setAttribute('aria-pressed', String(other === button));
+      });
+      document.getElementById('discoverFeedbackMessage').textContent = button.dataset.discoverFeedback === 'different'
+        ? 'Bạn có thể chọn “Sửa câu trả lời” bên dưới. Nhận xét này chỉ là gợi mở, không phải kết luận về bạn.'
+        : 'Hãy tiếp tục khám phá và đối chiếu với trải nghiệm thực tế của bạn. Mỗi bài bổ sung một góc nhìn.';
+    });
+  });
 
   function renderQuestion() {
     const q = QUESTIONS[state.index];
@@ -158,7 +222,7 @@
       </div>`;
     }
 
-    html += `<div class="discover-options-grid ${q.options.length > 8 ? 'is-compact' : ''}" role="${q.type === 'single' ? 'radiogroup' : 'group'}" aria-label="${esc(q.text)}">`;
+    html += `<div class="discover-options-grid ${q.options.length > 8 ? 'is-compact' : ''}" role="group" aria-label="${esc(q.text)}">`;
 
     q.options.forEach(opt => {
       const checked = entry.selected.includes(opt.id);
@@ -283,6 +347,8 @@
     const lookupBase = bootstrap.urls?.lookup_majors || 'index.php?page=lookup&tab=majors';
 
     let html = `
+      <details class="discover-recap-box">
+        <summary>Xem lại lựa chọn của bạn</summary>
       <div class="discover-recap-grid">
         <div class="discover-recap-box">
           <h3>Môn học &amp; Hoạt động nổi bật</h3>
@@ -295,19 +361,19 @@
         <div class="discover-recap-box">
           <h3>Điều bạn đang phân vân</h3>
           <div class="discover-tag-list">${listOrEmpty(summary.concern_labels || [], 'Chưa ghi nhận băn khoăn cụ thể')}</div>
-          <p class="text-xs text-slate-600 mt-2">${esc(summary.next_step_tip || '')}</p>
         </div>
       </div>
 
+      </details>
       <div class="discover-directions-section">
-        <h3 class="text-base font-bold text-slate-900 mb-3">Hướng tìm hiểu gợi mở cho bạn</h3>
+        <h3 class="text-base font-bold text-slate-900 mb-3">Ngành nào khiến bạn tò mò?</h3>
         <div class="discover-directions-list">
     `;
 
     directions.forEach(dir => {
       const queryPart = dir.lookup_query ? `&q=${encodeURIComponent(dir.lookup_query)}` : '';
       const reasons = Array.isArray(dir.reasons) && dir.reasons.length
-        ? `Gợi ý vì ${dir.reasons.join(', ')}.`
+        ? `Từ lựa chọn: ${dir.reasons.slice(0, 2).map(reason => reason.replace(/^bạn (chọn môn |thích |thoải mái ở vai trò )/u, '')).join(' · ')}.`
         : 'Hướng gợi mở để bạn đọc thêm thông tin ngành.';
       html += `
         <article class="discover-direction-card">
@@ -317,7 +383,6 @@
           </div>
           <div class="discover-direction-links">
             <a class="btn btn-outline btn-sm" href="${lookupBase}${queryPart}">Xem ngành liên quan →</a>
-            ${dir.sim_url ? `<a class="btn btn-ghost btn-sm" href="${esc(dir.sim_url)}">${esc(dir.sim_label || 'Trải nghiệm nghề')}</a>` : ''}
           </div>
         </article>
       `;
@@ -353,11 +418,7 @@
       saveLocal();
       renderQuestion();
     } else {
-      state.completed = true;
-      const res = await syncServer(true);
-      if (res && res.summary) {
-        renderResult(res.summary);
-      }
+      await completeDiscovery();
     }
   });
 
@@ -366,15 +427,8 @@
       state.index++;
       saveLocal();
       renderQuestion();
-      if (isLoggedIn) {
-        syncServer(false);
-      }
     } else {
-      state.completed = true;
-      const res = await syncServer(true);
-      if (res && res.summary) {
-        renderResult(res.summary);
-      }
+      await completeDiscovery();
     }
   });
 
@@ -390,6 +444,16 @@
   // Boot
   if (state.completed && state.summary) {
     renderResult(state.summary);
+    // Recalculate guest results and refresh the session draft before auth.
+    if (importGuest) importDraft();
+    else if (!isLoggedIn) {
+      editBtn.disabled = true;
+      syncServer(true).then(result => {
+        editBtn.disabled = false;
+        if (result) renderResult(result.summary);
+        else transferStatus.textContent = 'Chưa kết nối được máy chủ. Quay lại câu hỏi cuối và thử lưu trước khi đăng ký để giữ kết quả.';
+      });
+    }
   } else {
     renderQuestion();
   }
