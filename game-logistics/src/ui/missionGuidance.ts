@@ -53,12 +53,16 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
       return {
         stepLabel: 'T2 · Lưu kho & Cách ly',
         title: 'Cất hàng vào đúng vị trí kệ',
-        instruction: 'Nhiệm vụ +10 điểm: kiểm tra xe nâng ở giữa kho (E). Đưa 9 NB-01 đạt lên kệ A01, 6 BT-02 lên kệ B01, và chuyển 1 NB-01 lỗi vào khu cách ly HOLD-01.',
+        instruction: state.transport
+          ? 'Đi bộ đến khu nhập và nhấn E để quét từng nhãn pallet. Kiểm tra xe nâng ở giữa kho, rồi dùng xe chuyển pallet đến các ô sàn A01, B01 và HOLD-01 theo nhãn.'
+          : 'Đưa 9 NB-01 đạt đến A01, 6 BT-02 đến B01 và 1 NB-01 lỗi đến khu cách ly HOLD-01 trong tab Nhập hàng.',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Không đưa hàng lỗi vào tồn khả dụng; mỗi SKU có kệ quy định riêng.',
           'Chỉ vùng: Vùng C (giữa kho) có kệ A01, B01, C01; Vùng D (bên phải) là khu cách ly HOLD-01.',
-          'Thao tác: Mở WMS → tab "Nhập hàng" → chọn đúng vị trí (A01, B01, HOLD-01) để xác nhận cất hàng hoặc nhấn E trực tiếp tại kệ.',
+          state.transport
+            ? 'Thao tác: Quét nhãn khi đi bộ (E), rồi nhấn E vào xe sau khi kiểm tra. Lái bằng WASD hoặc phím mũi tên. Hạ càng bằng F, đưa đầu càng sát mặt nhãn và nhấn G để nhận. Đến đúng ô sàn, hạ càng và nhấn G để đặt.'
+            : 'Thao tác: Mở WMS → tab "Nhập hàng" → chọn vị trí A01, B01 hoặc HOLD-01 theo lô rồi xác nhận cất hàng.',
         ],
       };
     case 'picking':

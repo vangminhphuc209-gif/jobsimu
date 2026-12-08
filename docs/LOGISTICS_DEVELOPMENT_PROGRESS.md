@@ -60,3 +60,9 @@
 
 - Báo cáo 5 bài nay có lựa chọn ngành và ba nhiệm vụ theo tháng dựa trên hồ sơ tự khai, có kiểm tra ngành và chống thêm trùng ở server.
 - Chi tiết, kiểm thử và giới hạn dữ liệu: [ASSESSMENT_PLAN_PHASE2.md](ASSESSMENT_PLAN_PHASE2.md). Chưa triển khai production.
+
+## 2026-12-08 — Phase 4 thử nghiệm Logistics 3D với học sinh
+
+- Đã chuẩn bị kịch bản, hai phiếu kiểm tra hiểu quy trình trước/sau, phiếu quan sát và tiêu chí chọn việc cần sửa. Chưa có học sinh thực hiện ca trong đợt này.
+- Sửa gợi ý lưu kho cho ca xe nâng và bắt đầu lại từ mức gợi ý đầu khi chuyển bước. Typecheck, 19 kiểm thử game, build và kiểm tra phát lại nghiệp vụ PHP trọn ca đều đạt.
+- Hướng dẫn tổ chức: [LOGISTICS_PLAYTEST_PHASE4.md](LOGISTICS_PLAYTEST_PHASE4.md).

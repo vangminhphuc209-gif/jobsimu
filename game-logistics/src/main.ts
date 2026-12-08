@@ -119,6 +119,7 @@ async function bootstrap(): Promise<void> {
     const prevPhase = state.phase;
     const res = reduceSession(state, action);
     state = res.state;
+    if (state.phase !== prevPhase) hintLevel = 1;
     if (res.accepted) {
       audio.play(state.phase !== prevPhase ? 'complete' : 'scan');
       showToast(res.message, 'ok');
