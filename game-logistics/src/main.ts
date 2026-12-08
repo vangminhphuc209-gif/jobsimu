@@ -68,11 +68,8 @@ async function bootstrap(): Promise<void> {
   let currentTarget: InteractableMetadata | null = null;
   let lowQuality = new URLSearchParams(location.search).get('quality') === 'low';
 
-  setSaveAccount(await api.identify());
-  const saved = loadLocalState();
-  if (saved.status === 'ok' && saved.envelope) {
-    state = saved.envelope.state;
-  }
+  // Account lookup and GLB loading are independent network operations.
+  const accountPromise = api.identify();
 
   const engine = new Engine(canvas, !lowQuality, { preserveDrawingBuffer: false, stencil: true });
   engine.setHardwareScalingLevel(lowQuality ? 2 : 1);
@@ -91,11 +88,11 @@ async function bootstrap(): Promise<void> {
     setTimeout(() => el.remove(), 3600);
   };
 
-  if (saved.status === 'corrupt' && saved.message) {
-    showToast(saved.message, 'err');
-  }
-
   await buildWarehouseWorld(scene, lowQuality);
+  setSaveAccount(await accountPromise);
+  const saved = loadLocalState();
+  if (saved.status === 'ok' && saved.envelope) state = saved.envelope.state;
+  if (saved.status === 'corrupt' && saved.message) showToast(saved.message, 'err');
 
   // Try optional PHP session sync
   const synced = await api.initSession(state.seed, saved.envelope?.serverSessionId ?? null);
