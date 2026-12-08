@@ -66,3 +66,9 @@
 - Đã chuẩn bị kịch bản, hai phiếu kiểm tra hiểu quy trình trước/sau, phiếu quan sát và tiêu chí chọn việc cần sửa. Chưa có học sinh thực hiện ca trong đợt này.
 - Sửa gợi ý lưu kho cho ca xe nâng và bắt đầu lại từ mức gợi ý đầu khi chuyển bước. Typecheck, 19 kiểm thử game, build và kiểm tra phát lại nghiệp vụ PHP trọn ca đều đạt.
 - Hướng dẫn tổ chức: [LOGISTICS_PLAYTEST_PHASE4.md](LOGISTICS_PLAYTEST_PHASE4.md).
+
+## 2026-12-08 — Phase 5 khả năng đọc và thao tác trên thiết bị thật
+
+- Cải thiện khả năng đọc báo cáo trên màn hình hẹp, bổ sung điều khiển xe nâng cảm ứng và trạng thái tải. Bản lưu khôi phục vị trí đi bộ hoặc trạng thái xe, bước phản tư và lối xem lại báo cáo.
+- Typecheck, 22 kiểm thử game, build, phát lại nghiệp vụ trọn ca, kiểm thử tích hợp Logistics và báo cáo PHP, cùng kiểm tra HTTP local đều đạt. Chờ kiểm tra thực tế bố cục, vùng chạm, console và khả năng chơi tiếp trên thiết bị.
+- Phiếu nghiệm thu: [REAL_DEVICE_PHASE5.md](REAL_DEVICE_PHASE5.md).

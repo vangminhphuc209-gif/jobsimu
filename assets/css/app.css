@@ -2871,3 +2871,35 @@ button[data-add-compare].is-added {
 }
 .assessment-quick-summary p { color: #334155; }
 .assessment-quick-summary a:not(.btn) { color: #3730a3; }
+
+/* Report cards need room for Vietnamese labels and long links on narrow screens. */
+.assessment-report-readable,
+.assessment-dark-head {
+  overflow-wrap: anywhere;
+}
+.assessment-report-readable :is(.text-slate-400, .text-slate-500) {
+  color: #475569;
+}
+.assessment-report-readable :is(.flex, .grid) > * {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .assessment-report-readable :is(.card, .assessment-quick-summary) {
+    padding-inline: 0.875rem;
+  }
+  .assessment-report-readable :is(.flex.items-center, .flex.justify-between) {
+    flex-wrap: wrap;
+  }
+  .assessment-report-readable :is(.btn, .assessment-quick-summary label) {
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .assessment-report-readable .truncate {
+    white-space: normal;
+  }
+  .assessment-report-readable fieldset {
+    min-inline-size: 0;
+  }
+}

@@ -10,6 +10,7 @@ export class ForkliftController {
   private root: TransformNode;
   private wasDriving = false;
   private lastExit: Vector3 | null = null;
+  private touch = { steer: 0, forward: 0, lift: 0 };
   constructor(private scene:Scene,private player:PlayerController,private state:()=>GameState,private paused:()=>boolean,private dispatch:(a:GameAction)=>void,private feedback:(s:string)=>void) {
     this.root=scene.getTransformNodeByName('forklift')!;
     for(const p of PALLETS) {
@@ -32,7 +33,20 @@ export class ForkliftController {
   }
   private down=(e:KeyboardEvent)=>{if(this.paused()||/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName))return;this.keys.add(e.code);if(this.state().transport?.vehicle.occupied&&['KeyW','KeyA','KeyS','KeyD','KeyR','KeyF','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyG'&&!e.repeat&&this.state().transport?.vehicle.occupied)this.handleLoad();};
   private up=(e:KeyboardEvent)=>this.keys.delete(e.code);
-  private blur=()=>this.keys.clear();
+  clearInput = (): void => {
+    this.keys.clear();
+    this.touch = { steer: 0, forward: 0, lift: 0 };
+  };
+  private blur = this.clearInput;
+
+  setTouchDrive(steer: number, forward: number): void {
+    this.touch.steer = steer;
+    this.touch.forward = forward;
+  }
+
+  setTouchLift(lift: number): void {
+    this.touch.lift = lift;
+  }
   private blocked(x:number,z:number,r=.72):boolean {
     if(x-r<.3||x+r>29.7||z-r<.3||z+r>21.7)return true;
     const t=this.state().transport;
@@ -54,11 +68,12 @@ export class ForkliftController {
     for(const [dx,dz] of [[1.8,0],[-1.8,0],[0,2.5]]) {
       const x=t.vehicle.x+dx,z=t.vehicle.z+dz;
       if(this.blocked(x,z,.45)||PALLETS.some(p=>{const loc=t.pallets[p.id].location;const pos=loc==='receiving'?p:loc==='stored'?DROP_BAYS[p.destination]:forkTip(t.vehicle);return Math.hypot(pos.x-x,pos.z-z)<1;}))continue;
-      this.lastExit=new Vector3(x,1.65,z);this.dispatch({type:'FORKLIFT_EXIT'});return !this.state().transport?.vehicle.occupied;
+      this.lastExit=new Vector3(x,1.65,z);this.clearInput();this.dispatch({type:'FORKLIFT_EXIT'});return !this.state().transport?.vehicle.occupied;
     }
     this.feedback('Chưa có chỗ rời xe an toàn. Lùi xe về lối trống.');return false;
   }
-  private handleLoad() {
+  handleLoad() {
+    if (this.paused() || !this.state().transport?.vehicle.occupied) return;
     const t=this.state().transport!;
     if(t.vehicle.load)this.dispatch({type:'PALLET_DROP',palletId:t.vehicle.load});
     else {const tip=forkTip(t.vehicle);const nearest=PALLETS.filter(p=>t.pallets[p.id].location==='receiving').sort((a,b)=>Math.hypot(a.x-tip.x,a.z-tip.z)-Math.hypot(b.x-tip.x,b.z-tip.z))[0];if(nearest)this.dispatch({type:'PALLET_LOAD',palletId:nearest.id});else this.feedback('Đã lưu kho toàn bộ pallet.');}
@@ -66,16 +81,17 @@ export class ForkliftController {
   private frame=()=>{
     const t=this.state().transport;if(!t)return;
     const v=t.vehicle,dt=Math.min(this.scene.getEngine().getDeltaTime()/1000,.05);
-    if(this.paused())this.keys.clear();
+    if(this.paused())this.clearInput();
     if(v.occupied&&!this.paused()){
-      const forward=Number(this.keys.has('KeyW')||this.keys.has('ArrowUp'))-Number(this.keys.has('KeyS')||this.keys.has('ArrowDown'));
-      const steer=Number(this.keys.has('KeyA')||this.keys.has('ArrowLeft'))-Number(this.keys.has('KeyD')||this.keys.has('ArrowRight'));
+      const forward=Number(this.keys.has('KeyW')||this.keys.has('ArrowUp'))-Number(this.keys.has('KeyS')||this.keys.has('ArrowDown')) || this.touch.forward;
+      const steer=Number(this.keys.has('KeyA')||this.keys.has('ArrowLeft'))-Number(this.keys.has('KeyD')||this.keys.has('ArrowRight')) || this.touch.steer;
       const yaw=v.yaw+steer*dt*.85;
       const speed=this.keys.has('Space')?0:(v.load?1.1:1.8);
       const x=v.x-Math.sin(yaw)*forward*speed*dt,z=v.z-Math.cos(yaw)*forward*speed*dt;
       const front={x:x-Math.sin(yaw)*(v.load?2:1.6),z:z-Math.cos(yaw)*(v.load?2:1.6)};
       if(!this.blocked(x,z)&&!this.blocked(front.x,front.z,.5)){v.x=x;v.z=z;v.yaw=yaw;}
-      v.forkHeight=Math.max(.18,Math.min(1.3,v.forkHeight+(Number(this.keys.has('KeyR'))-Number(this.keys.has('KeyF')))*dt*.5));
+      const lift = Number(this.keys.has('KeyR')) - Number(this.keys.has('KeyF')) || this.touch.lift;
+      v.forkHeight=Math.max(.18,Math.min(1.3,v.forkHeight+lift*dt*.5));
     }
     if(v.occupied!==this.wasDriving){this.player.setDriving(v.occupied);if(!v.occupied&&this.lastExit)this.player.camera.position.copyFrom(this.lastExit);this.wasDriving=v.occupied;}
     this.root.position.set(v.x,0,v.z);this.root.rotation.y=v.yaw;

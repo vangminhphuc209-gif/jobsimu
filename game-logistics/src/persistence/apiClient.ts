@@ -3,11 +3,14 @@ import { GameState } from '../domain/types';
 
 export class LogisticsApiClient {
   private csrfToken=''; private sessionId:string|null=null; private userId:number|null=null;
-  private history: {id:string;scenario_version:string}[]=[];
+  private history: {id:string;scenario_version:string;source_mode?:string}[]=[];
   private queue:Promise<boolean>=Promise.resolve(true);
   constructor(private baseUrl=new URL('../../api/logistics',location.href).pathname.replace(/\/$/,'')) {}
   isSynced(){return this.sessionId!==null;}
   getSessionId(){return this.sessionId;}
+  hasVerifiedReport(): boolean {
+    return !!this.sessionId && this.history.some(session => session.id === this.sessionId && session.source_mode === 'server-validated');
+  }
   async identify():Promise<number|null> {
     try {const r=await fetch(`${this.baseUrl}/session.php`,{credentials:'same-origin',signal:AbortSignal.timeout(8000)});if(!r.ok)return null;const d=await r.json();if(!d.success)return null;this.csrfToken=d.csrf_token;this.userId=Number(d.user_id);this.history=d.history||[];return this.userId;}catch{return null;}
   }
@@ -36,13 +39,18 @@ export class LogisticsApiClient {
     });return this.queue;
   }
   async replay(state:GameState):Promise<boolean> {
-    await this.queue; this.queue=Promise.resolve(true);
+    const id = this.sessionId;
+    if (!id) return false;
+    await this.queue;
+    if (id !== this.sessionId) return false;
+    this.queue=Promise.resolve(true);
     for(const e of state.syncEvents||[])this.sendEvent(e.seq,e.type,e.payload);
     return this.queue;
   }
   async finishSession(state:GameState,_reportSummary:unknown):Promise<boolean> {
-    if(!this.sessionId||!await this.queue)return false;
-    const result = await this.post('finish',{session_id:this.sessionId,last_seq:state.syncEvents?.at(-1)?.seq??0});
+    const id = this.sessionId;
+    if(!id || !await this.queue || id !== this.sessionId)return false;
+    const result = await this.post('finish',{session_id:id,last_seq:state.syncEvents?.at(-1)?.seq??0});
     return result?.source_mode === 'server-validated';
   }
 }

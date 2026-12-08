@@ -18,9 +18,9 @@ function surveyFieldsHtml(prefix: string): string {
   return items
     .map(
       ([key, label]) => `
-      <div style="margin-bottom:10px;">
-        <label style="display:block;font-size:13px;margin-bottom:4px;">${label}</label>
-        <select id="${prefix}-${key}" style="max-width:220px;">
+      <div class="survey-field">
+        <label for="${prefix}-${key}">${label}</label>
+        <select id="${prefix}-${key}">
           <option value="1">1 — Rất chưa rõ / Rất thấp</option>
           <option value="2">2 — Hơi rõ / Thấp</option>
           <option value="3" selected>3 — Trung bình</option>
@@ -91,15 +91,15 @@ export function renderReflectionModal(
           <select id="knowledge-damaged"><option value="unknown">Chưa chọn</option><option value="hold">Không; cách ly và báo sai lệch</option><option value="ship">Có; gửi trước rồi xử lý sau</option></select>
           <strong>Phần 3: Tự nhận xét của bạn</strong>
           <div style="margin-top:8px;">
-            <label style="display:block;font-size:13px;margin-bottom:4px;">Hoạt động nào khiến bạn thấy rõ nhất công việc Logistics?</label>
+            <label for="ref-fav" style="display:block;margin-bottom:4px;">Hoạt động nào khiến bạn thấy rõ nhất công việc Logistics?</label>
             <input type="text" id="ref-fav" placeholder="Ví dụ: Kiểm đếm sai lệch hoặc xử lý đơn SO-103..." />
           </div>
           <div style="margin-top:8px;">
-            <label style="display:block;font-size:13px;margin-bottom:4px;">Bước nào bạn thấy khó hoặc dễ nhầm nhất?</label>
+            <label for="ref-hard" style="display:block;margin-bottom:4px;">Bước nào bạn thấy khó hoặc dễ nhầm nhất?</label>
             <input type="text" id="ref-hard" placeholder="Ví dụ: Phân biệt tồn khả dụng và hàng cách ly..." />
           </div>
           <div style="margin-top:8px;">
-            <label style="display:block;font-size:13px;margin-bottom:4px;">Vì sao bạn chọn phương án đó cho đơn thiếu hàng SO-103?</label>
+            <label for="ref-reason" style="display:block;margin-bottom:4px;">Vì sao bạn chọn phương án đó cho đơn thiếu hàng SO-103?</label>
             <textarea id="ref-reason" rows="2" placeholder="Ghi ngắn gọn lý do của bạn..."></textarea>
           </div>
         </div>
@@ -133,14 +133,14 @@ export function renderReportModal(
     .map(
       (ind) => `
       <div class="card-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="report-indicator-heading">
           <b>${ind.label}</b>
           <span class="badge ${ind.status === 'observed' ? 'badge-ok' : ind.status === 'assisted' ? 'badge-warn' : 'badge-err'}">
             ${ind.status === 'observed' ? 'Đã quan sát' : ind.status === 'assisted' ? 'Có hỗ trợ' : 'Chưa ghi nhận'}
           </span>
         </div>
         <p style="margin:6px 0 2px;color:#cbd5e1;">${ind.explanation}</p>
-        <div style="font-size:11px;color:#94a3b8;">Bằng chứng ghi nhận: ${ind.evidenceIds.length > 0 ? ind.evidenceIds.join(', ') : 'Không có'}</div>
+        <div style="color:#cbd5e1;">Số ghi nhận trong ca: ${ind.evidenceIds.length}</div>
       </div>
     `
     )
@@ -151,9 +151,9 @@ export function renderReportModal(
     .join('');
 
   container.innerHTML = `
-    <div class="modal-card" style="max-width:760px;">
+    <div class="modal-card report-card" style="max-width:760px;">
       <div class="modal-head">
-        <h2>Báo cáo Trải nghiệm Nghề nghiệp — Hành trình của một đơn hàng</h2>
+        <h2>Báo cáo trải nghiệm Logistics</h2>
         <button class="btn" id="rep-close">Đóng</button>
       </div>
       <div class="modal-body">
@@ -168,7 +168,8 @@ export function renderReportModal(
           <p>Lượt cần sửa thao tác: ${report.missionScore.retries} · Gợi ý: ${report.missionScore.hints} · Bước bỏ qua: ${report.missionScore.assistedSkips}</p>
           <h3>Định hướng khám phá nghề</h3><p>${report.missionScore.exploration}</p>
           <p>Cần trải nghiệm thêm: ${report.missionScore.practice.join('; ') || 'Thử một ca khác để xem kết quả có ổn định không.'}</p>
-          <p>Bảng này được tính trên thiết bị. Trạng thái đồng bộ ở góc màn hình cho biết server đã xác minh nghiệp vụ hay chưa. Vị trí 3D do thiết bị báo; không dùng làm điểm học tập hay xếp hạng học sinh.</p>
+          <p>Bảng này được tính trên thiết bị. Báo cáo chỉ phục vụ khám phá nghề.</p>
+          <p id="report-sync-status" role="status"></p>
         </div>
         <h3 style="font-size:15px;margin:10px 0 6px;color:#38bdf8;">1. Hành vi quan sát được trong ca</h3>
         ${indicatorsHtml}

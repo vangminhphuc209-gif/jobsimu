@@ -12,7 +12,8 @@ export function renderWmsContent(
   activeTab: WmsTab,
   onTabChange: (tab: WmsTab) => void,
   dispatch: (action: GameAction) => void,
-  onClose: () => void
+  onClose: () => void,
+  touch = false
 ): void {
   const advanceCheck = canAdvanceFromPhase(state);
 
@@ -220,15 +221,17 @@ export function renderWmsContent(
 
   if (state.transport && activeTab === 'receiving') {
     bodyHtml = bodyHtml.replace(/<button([^>]*id="btn-put-[^>]+)>.*?<\/button>/g, '<span class="badge badge-warn">Dùng xe nâng → ô đích</span>');
-    bodyHtml += '<p>Quét nhãn pallet ở khu nhập bằng E. Xe nâng: E vào/ra, WASD lái, R/F nâng hạ, G nhận/đặt. Các ô sàn A01, B01, HOLD-01 là đích lưu kho.</p>';
+    bodyHtml += touch ? '<p>Dùng nút Tương tác để quét pallet và vào/ra xe. Kéo cần để lái, giữ Nâng hoặc Hạ để chỉnh càng và bấm Nhận / đặt tại ô A01, B01 hoặc HOLD-01.</p>' : '<p>Quét nhãn pallet ở khu nhập bằng E. Xe nâng: E vào/ra, WASD lái, R/F nâng hạ, G nhận/đặt. Các ô sàn A01, B01, HOLD-01 là đích lưu kho.</p>';
   }
+  bodyHtml = bodyHtml.replaceAll('<table class="wms-table">', '<div class="wms-table-scroll" tabindex="0" role="region" aria-label="Bảng dữ liệu kho có thể cuộn ngang"><table class="wms-table">')
+    .replaceAll('</table>', '</table></div>');
   const challenges = Object.entries(DECISION_CHALLENGES).filter(([, c]) => c.phase === state.phase);
   bodyHtml += challenges.map(([id, c]) => `<section class="card-box decision-challenge"><h3>${c.title}</h3><p>${c.situation}</p>${state.decisions?.[id] ? `<p><strong>Hệ quả cần theo dõi:</strong> ${c.options[state.decisions[id]]?.consequence ?? ''}</p>` : Object.entries(c.options).map(([choice, o]) => `<button class="btn" data-challenge="${id}" data-choice="${choice}">${o.label}</button>`).join('')}<p>Hoạt động mở rộng để luyện cân nhắc; không cộng điểm phù hợp nghề.</p></section>`).join('');
   container.innerHTML = `
     <div class="modal-card">
       <div class="modal-head">
         <h2>Hệ thống Quản lý Kho (WMS) — Trung tâm Phân phối Bình An</h2>
-        <button class="btn" id="wms-close-btn">Đóng (Esc)</button>
+        <button class="btn" id="wms-close-btn">Đóng${touch ? '' : ' (Esc)'}</button>
       </div>
       ${tabsHtml}
       <div class="modal-body">${bodyHtml}</div>

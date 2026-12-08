@@ -1,10 +1,26 @@
 import { SCENARIO_VERSION } from '../domain/scenarioData';
 import { PALLETS } from '../domain/transport';
 import { GameState } from '../domain/types';
+import { WAREHOUSE_DEPTH, WAREHOUSE_WIDTH } from '../world/layoutData';
 
 export let SAVE_KEY = 'jobsimu_logistics_save_v2:guest';
 export function setSaveAccount(userId: number | null): void { SAVE_KEY = `jobsimu_logistics_save_v2:${userId ?? 'guest'}`; }
 export const CORRUPT_BACKUP_KEY = 'jobsimu_logistics_save_corrupt_v1';
+
+export interface PlayerPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+function validPose(pose: PlayerPose | undefined): pose is PlayerPose {
+  return !!pose && [pose.x, pose.y, pose.z, pose.yaw, pose.pitch].every(Number.isFinite)
+    && pose.x >= 0.4 && pose.x <= WAREHOUSE_WIDTH - 0.4
+    && pose.z >= 0.4 && pose.z <= WAREHOUSE_DEPTH - 0.4
+    && pose.y >= 1 && pose.y <= 4.2 && Math.abs(pose.pitch) <= 1.57;
+}
 
 export interface SaveEnvelope {
   saveVersion: number;
@@ -12,6 +28,7 @@ export interface SaveEnvelope {
   savedAt: string;
   syncStatus: 'local-only' | 'synced';
   serverSessionId?: string | null;
+  playerPose?: PlayerPose;
   state: GameState;
 }
 
@@ -24,13 +41,14 @@ export interface LoadResult {
 export function saveLocalState(
   state: GameState,
   syncStatus: 'local-only' | 'synced' = 'local-only',
-  serverSessionId: string | null = null
+  serverSessionId: string | null = null,
+  playerPose?: PlayerPose
 ): boolean {
   try {
     const current = localStorage.getItem(SAVE_KEY);
     if (current) {
       try { const previous = JSON.parse(current) as SaveEnvelope;
-        if (previous.serverSessionId === serverSessionId && previous.state.startedAt === state.startedAt && previous.state.seq > state.seq) return false;
+        if (previous.state.startedAt === state.startedAt && previous.state.seq > state.seq) return false;
       } catch { /* Keep corrupt-save recovery separate. */ }
     }
     const envelope: SaveEnvelope = {
@@ -39,6 +57,7 @@ export function saveLocalState(
       savedAt: new Date().toISOString(),
       syncStatus,
       serverSessionId,
+      playerPose: validPose(playerPose) ? playerPose : undefined,
       state,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(envelope));
@@ -81,6 +100,7 @@ export function loadLocalState(): LoadResult {
     }
     const carried = PALLETS.filter(p => t.pallets[p.id].location === 'forklift');
     if (carried.length > 1 || (v.load === null ? carried.length !== 0 : carried.length !== 1 || carried[0].id !== v.load)) throw new Error('Invalid pallet ownership');
+    if (!validPose(parsed.playerPose)) delete parsed.playerPose;
     return { status: 'ok', envelope: parsed as SaveEnvelope };
   } catch {
     try {

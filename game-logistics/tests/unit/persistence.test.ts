@@ -34,4 +34,51 @@ describe('durable sync contract',()=>{
   data.set(SAVE_KEY,'{"state":{"phase":"briefing"}}');expect(loadLocalState().status).toBe('corrupt');
   expect(data.get('jobsimu_logistics_save_v1')).toBe('legacy untouched');
  });
+ it('resumes walking and carried pallet state, including a save without a camera position', () => {
+   const data = new Map<string, string>();
+   vi.stubGlobal('localStorage', {
+     getItem: (key: string) => data.get(key) ?? null,
+     setItem: (key: string, value: string) => data.set(key, value),
+   });
+   setSaveAccount(null);
+   const state = createInitialGameState();
+   state.phase = 'putaway';
+   const pose = { x: 14, y: 1.65, z: 9, yaw: -0.4, pitch: 0.25 };
+   expect(saveLocalState(state, 'local-only', 'saved-session', pose)).toBe(true);
+   expect(loadLocalState().envelope?.playerPose).toEqual(pose);
+   const transport = state.transport!;
+   transport.vehicle.occupied = true;
+   transport.vehicle.load = 'PAL-NB-GOOD';
+   transport.pallets['PAL-NB-GOOD'].location = 'forklift';
+   const loadedVehicleSave = JSON.parse(data.get(SAVE_KEY)!);
+   loadedVehicleSave.state = state;
+   delete loadedVehicleSave.playerPose;
+   data.set(SAVE_KEY, JSON.stringify(loadedVehicleSave));
+   expect(loadLocalState().envelope?.state.transport).toEqual(transport);
+   loadedVehicleSave.playerPose = { ...pose, x: 1000 };
+   data.set(SAVE_KEY, JSON.stringify(loadedVehicleSave));
+   expect(loadLocalState().status).toBe('ok');
+   expect(loadLocalState().envelope?.playerPose).toBeUndefined();
+ });
+ it('does not send a pending finish to a new session after restarting', async () => {
+   let sessionNumber = 0;
+   let releaseEvent!: (response: Response) => void;
+   const waitingEvent = new Promise<Response>(resolve => { releaseEvent = resolve; });
+   const fetchMock = vi.fn(async (url: string) => {
+     if (url.endsWith('session.php')) return new Response(JSON.stringify({ success: true, user_id: 2, history: [] }));
+     if (url.endsWith('start.php')) return new Response(JSON.stringify({ success: true, session_id: 'session-' + ++sessionNumber }));
+     return waitingEvent;
+   });
+   vi.stubGlobal('fetch', fetchMock);
+   const api = new LogisticsApiClient('/api/logistics');
+   await api.identify();
+   await api.initSession(1);
+   const event = api.sendEvent(1, 'OPEN_WMS', {});
+   const finish = api.finishSession(createInitialGameState(), {});
+   await api.initSession(2);
+   releaseEvent(new Response(JSON.stringify({ success: true })));
+   expect(await event).toBe(true);
+   expect(await finish).toBe(false);
+   expect(fetchMock.mock.calls.some(([url]) => url.endsWith('finish.php'))).toBe(false);
+ });
 });

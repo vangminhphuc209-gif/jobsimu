@@ -13,8 +13,9 @@ import { GameAction, GameState } from './domain/types';
 import { raycastInteractable } from './engine/interaction';
 import { PlayerController } from './engine/playerController';
 import { LogisticsApiClient } from './persistence/apiClient';
-import { clearLocalState, loadLocalState, saveLocalState, setSaveAccount } from './persistence/localSave';
+import { loadLocalState, saveLocalState, setSaveAccount } from './persistence/localSave';
 import { getMissionDisplay } from './ui/missionGuidance';
+import { bindPointerGesture } from './ui/pointerGesture';
 import { getNpcDialogue } from './ui/npcModal';
 import { renderPreSurveyModal, renderReflectionModal, renderReportModal } from './ui/surveyReportModal';
 import { renderWmsContent, WmsTab } from './ui/wmsModal';
@@ -37,6 +38,17 @@ function webglSupported(): boolean {
 async function bootstrap(): Promise<void> {
   const modalBackdrop = document.getElementById('modal-backdrop')!;
   const syncStatusEl = document.getElementById('sync-status')!;
+  const setSyncStatus = (message: string) => {
+    syncStatusEl.textContent = message;
+    const reportStatus = modalBackdrop.querySelector('#report-sync-status');
+    if (reportStatus) reportStatus.textContent = message;
+  };
+  const setLoadingStatus = (message: string) => {
+    const status = document.getElementById('loading-status');
+    if (status) status.textContent = message;
+  };
+  const touchDevice = isTouchDevice();
+  document.body.classList.toggle('touch-device', touchDevice);
   const toastBox = document.getElementById('toast-box')!;
   const interactPrompt = document.getElementById('interact-prompt')!;
   const interactLabel = document.getElementById('interact-label')!;
@@ -89,18 +101,49 @@ async function bootstrap(): Promise<void> {
   };
 
   await buildWarehouseWorld(scene, lowQuality);
+  setLoadingStatus('Đang tìm ca đã lưu…');
   setSaveAccount(await accountPromise);
   const saved = loadLocalState();
-  if (saved.status === 'ok' && saved.envelope) state = saved.envelope.state;
-  if (saved.status === 'corrupt' && saved.message) showToast(saved.message, 'err');
+  if (saved.status === 'ok' && saved.envelope) {
+    state = saved.envelope.state;
+    if (saved.envelope.playerPose && !state.transport?.vehicle.occupied) {
+      player.restorePose(saved.envelope.playerPose);
+    }
+  } else if (saved.message) {
+    showToast(saved.message, 'err');
+  }
+  let canSave = saved.status === 'ok';
+  let restarting = false;
+  let resetTouchInput = () => {};
+  let previousSessionId = saved.status === 'ok' ? saved.envelope?.serverSessionId ?? null : null;
 
-  // Try optional PHP session sync
-  const synced = await api.initSession(state.seed, saved.envelope?.serverSessionId ?? null);
-  const replayed = synced && await api.replay(state);
-  syncStatusEl.textContent = replayed ? '☁️ Đã đồng bộ tài khoản' : '💾 Lưu trên thiết bị (chưa đồng bộ)';
+  const persist = (): boolean => {
+    if (!canSave || restarting) return false;
+    const stored = saveLocalState(state, 'local-only', api.getSessionId() ?? previousSessionId, player.getPose());
+    if (!stored) setSyncStatus('Không lưu được trên thiết bị');
+    return stored;
+  };
+
+  setLoadingStatus('Đang kết nối lưu tiến độ vào tài khoản…');
+  const synced = await api.initSession(state.seed, previousSessionId);
+  const activeShift = state.startedAt;
+  const initialState = state;
+  const verifiedReport = state.phase === 'completed' && api.hasVerifiedReport();
+  setSyncStatus(verifiedReport ? 'Máy chủ đã xác minh nghiệp vụ ca làm'
+    : synced ? 'Đang đồng bộ tiến độ…' : 'Lưu tiến độ trên thiết bị');
+  if (synced && !verifiedReport) {
+    void api.replay(state).then(ok => {
+      if (state.startedAt === activeShift && state.phase !== 'completed') setSyncStatus(ok
+        ? 'Đã đồng bộ tiến độ tài khoản'
+        : 'Chưa đồng bộ tiến độ tài khoản');
+      if (state.startedAt === activeShift && state.phase === 'completed' && state === initialState) {
+        void finishCurrentReport();
+      }
+    });
+  }
 
   const updateHud = (): void => {
-    const m = getMissionDisplay(state);
+    const m = getMissionDisplay(state, touchDevice);
     document.getElementById('hud-step')!.textContent = `${m.stepLabel} · Điểm nhiệm vụ: ${buildMissionScore(state).total}/100`;
     document.getElementById('hud-title')!.textContent = m.title;
     document.getElementById('hud-desc')!.textContent = m.instruction;
@@ -115,6 +158,14 @@ async function bootstrap(): Promise<void> {
     canvas.focus({preventScroll:true});
   };
 
+  const finishCurrentReport = async () => {
+    const snapshot = state;
+    const ok = await api.finishSession(snapshot, buildCareerReport(snapshot));
+    if (state === snapshot) setSyncStatus(ok
+      ? 'Máy chủ đã xác minh nghiệp vụ ca làm'
+      : 'Báo cáo trên thiết bị · Chưa được máy chủ xác minh');
+  };
+
   const dispatch = (action: GameAction): void => {
     const prevPhase = state.phase;
     const res = reduceSession(state, action);
@@ -123,12 +174,12 @@ async function bootstrap(): Promise<void> {
     if (res.accepted) {
       audio.play(state.phase !== prevPhase ? 'complete' : 'scan');
       showToast(res.message, 'ok');
-      saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
       if (res.event) {
         const payload = {...action, ...res.event.payload};
         state.syncEvents = [...(state.syncEvents || []), {seq:state.seq,type:action.type,payload}];
+        const shift = state.startedAt;
         void api.sendEvent(state.seq, action.type, payload).then(ok => {
-          if (!ok) syncStatusEl.textContent = '💾 Đã lưu thiết bị · Chưa xác nhận đồng bộ';
+          if (!ok && api.isSynced() && state.startedAt === shift) setSyncStatus('Chưa đồng bộ tiến độ tài khoản');
         });
       }
     } else {
@@ -136,7 +187,7 @@ async function bootstrap(): Promise<void> {
       showToast(res.message, 'err');
     }
 
-    saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
+    persist();
     updateHud();
     if (activeModal === 'equipment') renderEquipmentModal(modalBackdrop, equipmentId, state, dispatch, closeModal);
 
@@ -145,21 +196,22 @@ async function bootstrap(): Promise<void> {
       return;
     }
     if (state.phase === 'completed' && action.type === 'SUBMIT_POST_AND_REFLECTION') {
-      const report = buildCareerReport(state);
-      void api.finishSession(state, report).then(ok => { syncStatusEl.textContent = ok ? '☁️ Server đã xác minh nghiệp vụ ca làm' : '💾 Báo cáo cục bộ · Chưa xác minh trên server'; });
+      void finishCurrentReport();
       openReportModal();
       return;
     }
     if (activeModal === 'wms') {
-      renderWms();
+      renderWms(true);
     }
   };
 
   const forklift = new ForkliftController(scene, player, () => state, () => activeModal !== 'none', dispatch, showToast);
 
-  const renderWms = (): void => {
+  const renderWms = (keepScroll = false): void => {
+    const scrollTop = keepScroll ? modalBackdrop.querySelector('.modal-body')?.scrollTop ?? 0 : 0;
     activeModal = 'wms';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
     renderWmsContent(
       modalBackdrop,
@@ -171,8 +223,11 @@ async function bootstrap(): Promise<void> {
         renderWms();
       },
       dispatch,
-      closeModal
+      closeModal,
+      touchDevice
     );
+    const body = modalBackdrop.querySelector('.modal-body');
+    if (body) body.scrollTop = scrollTop;
   };
 
   const openWms = (preferredTab?: WmsTab): void => {
@@ -188,6 +243,7 @@ async function bootstrap(): Promise<void> {
     const d = getNpcDialogue(npcId, state);
     activeModal = 'npc';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
     modalBackdrop.innerHTML = `
       <div class="modal-card" style="max-width:560px;">
@@ -209,6 +265,7 @@ async function bootstrap(): Promise<void> {
   const openReflectionModal = (): void => {
     activeModal = 'reflection';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
     renderReflectionModal(modalBackdrop, dispatch, () => {});
   };
@@ -216,31 +273,45 @@ async function bootstrap(): Promise<void> {
   const openReportModal = (): void => {
     activeModal = 'report';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
     renderReportModal(
       modalBackdrop,
       state,
-      async () => {
-        clearLocalState();
-        state = createInitialGameState();
-        await api.initSession(state.seed);
-        saveLocalState(state, api.isSynced() ? 'synced' : 'local-only', api.getSessionId());
-        updateHud();
-        closeModal();
+      () => {
+        if (window.confirm('Bắt đầu ca mới sẽ thay thế ca đang lưu trên thiết bị này. Bạn muốn tiếp tục?')) {
+          modalBackdrop.querySelectorAll('button').forEach(button => { button.disabled = true; });
+          void restartShift();
+        }
       },
       closeModal
     );
+    setSyncStatus(syncStatusEl.textContent ?? '');
     const actions = modalBackdrop.querySelector('.modal-foot');
     if (actions) {
       const link = document.createElement('a'); link.className='btn'; link.href='../../index.php?page=dashboard'; link.textContent='Tiếp tục hành trình trên website'; actions.append(link);
-      const retry = document.createElement('button'); retry.className='btn'; retry.textContent='Thử đồng bộ báo cáo';
-      retry.onclick=async()=>{retry.disabled=true;const ok=await api.replay(state)&&await api.finishSession(state,buildCareerReport(state));syncStatusEl.textContent=ok?'☁️ Server đã xác minh nghiệp vụ ca làm':'💾 Báo cáo cục bộ · Chưa đồng bộ';retry.disabled=false;};actions.append(retry);
+      if (api.isSynced() && !api.hasVerifiedReport()) {
+        const retry = document.createElement('button');
+        retry.className = 'btn';
+        retry.type = 'button';
+        retry.textContent = 'Thử đồng bộ báo cáo';
+        retry.onclick = async () => {
+          retry.disabled = true;
+          const snapshot = state;
+          setSyncStatus('Đang đồng bộ báo cáo…');
+          await api.replay(snapshot);
+          if (state === snapshot) await finishCurrentReport();
+          retry.disabled = false;
+        };
+        actions.append(retry);
+      }
     }
   };
 
   const openPauseModal = (): void => {
     activeModal = 'pause';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
     modalBackdrop.innerHTML = `
       <div class="modal-card" style="max-width:520px;">
@@ -267,7 +338,15 @@ async function bootstrap(): Promise<void> {
         </div>
       </div>
     `;
-    modalBackdrop.querySelector('#p-quality')?.addEventListener('click', () => { saveLocalState(state, 'local-only', api.getSessionId()); const u=new URL(location.href);u.searchParams.set('quality',lowQuality?'standard':'low');location.assign(u.href); });
+    modalBackdrop.querySelector('#p-quality')?.addEventListener('click', () => {
+      if (!persist()) {
+        showToast('Không lưu được tiến độ. Hãy thử lại trước khi tải lại kho.', 'err');
+        return;
+      }
+      const url = new URL(location.href);
+      url.searchParams.set('quality', lowQuality ? 'standard' : 'low');
+      location.assign(url.href);
+    });
     modalBackdrop.querySelector<HTMLInputElement>('#p-volume')?.addEventListener('input', (event) => audio.setVolume(Number((event.target as HTMLInputElement).value)));
     const sensEl = modalBackdrop.querySelector('#p-sens') as HTMLInputElement;
     sensEl.addEventListener('input', () => {
@@ -283,14 +362,10 @@ async function bootstrap(): Promise<void> {
       closeModal();
       showToast('Đã đưa bạn về Văn phòng điều phối (Vùng A).', 'info');
     });
-    modalBackdrop.querySelector('#p-restart')?.addEventListener('click', async () => {
-      clearLocalState();
-      state = createInitialGameState();
-      await api.initSession(state.seed);
-      saveLocalState(state, 'local-only', api.getSessionId());
-      updateHud();
-      player.resetPosition();
-      closeModal();
+    modalBackdrop.querySelector('#p-restart')?.addEventListener('click', () => {
+      if (!window.confirm('Bắt đầu ca mới sẽ thay thế ca đang lưu trên thiết bị này. Bạn muốn tiếp tục?')) return;
+      modalBackdrop.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      void restartShift();
     });
     modalBackdrop.querySelector('#p-report')?.addEventListener('click', openReportModal);
     modalBackdrop.querySelector('#p-resume')?.addEventListener('click', closeModal);
@@ -300,42 +375,72 @@ async function bootstrap(): Promise<void> {
   const openStartModal = (): void => {
     activeModal = 'start';
     player.setPaused(true);
+    resetTouchInput();
     modalBackdrop.classList.add('open');
-    const hasResume = saved.status === 'ok' && state.seq > 0 && state.phase !== 'completed';
+    const hasResume = canSave && state.phase !== 'completed';
+    const hasReport = canSave && state.phase === 'completed';
     modalBackdrop.innerHTML = `
       <div class="modal-card" style="max-width:620px;">
         <div class="modal-head"><h2>Ca làm đầu tiên — Chuyến hàng cuối ngày</h2></div>
         <div class="modal-body">
           <p>Bạn vào vai <b>Nhân viên vận hành kho & hỗ trợ điều phối đơn hàng</b> tại Trung tâm phân phối Bình An.</p>
           <div class="card-box" style="font-size:13px;color:#cbd5e1;">
-            <p>Thời lượng dự kiến: 15–20 phút. Xe nâng dùng bàn phím; nên trải nghiệm trên máy tính. Đầu ca có thể luyện lái trước khi kiểm đếm.</p><div><b>Điều khiển:</b> WASD / Phím mũi tên để đi · Q/C xoay trái/phải · I/K nhìn lên/xuống · Nhấp vào màn hình để xoay góc nhìn · <b>E</b> để tương tác · <b>Tab</b> mở WMS · <b>Esc</b> mở Menu.</div>
+            <p>Thời lượng dự kiến: 15–20 phút. Đầu ca có thể luyện lái trước khi kiểm đếm.</p><div><b>Điều khiển:</b> ${touchDevice ? 'Kéo cần bên trái để di chuyển; vuốt bên phải để nhìn. Khi lái xe nâng, dùng cần để lái và các nút Nâng, Hạ, Nhận/đặt để chuyển pallet.' : 'WASD / Phím mũi tên để đi · Q/C xoay trái/phải · I/K nhìn lên/xuống · Nhấp vào màn hình để xoay góc nhìn · <b>E</b> để tương tác · <b>Tab</b> mở WMS · <b>Esc</b> mở Menu.'}</div>
           </div>
           <div class="card-box" style="font-size:12px;color:#94a3b8;">
             Trải nghiệm mô phỏng giúp bạn tìm hiểu quy trình kho vận thực tế; không dùng để chấm điểm hay kết luận năng lực tuyệt đối.
           </div>
         </div>
         <div class="modal-foot">
-          ${hasResume ? `<button class="btn btn-success" id="start-resume">Tiếp tục ca đang chơi (${state.phase})</button>` : ''}
-          <button class="btn btn-primary" id="start-new">${hasResume ? 'Bắt đầu ca mới' : 'Bắt đầu trải nghiệm →'}</button>
+          ${hasResume ? `<button class="btn btn-success" id="start-resume">Tiếp tục ca đang chơi</button>` : ''}
+          ${hasReport ? '<button class="btn btn-success" id="start-report">Xem lại báo cáo</button>' : ''}
+          <button class="btn btn-primary" id="start-new">${hasResume || hasReport ? 'Bắt đầu ca mới' : 'Bắt đầu trải nghiệm →'}</button>
         </div>
       </div>
     `;
+    modalBackdrop.querySelector('#start-report')?.addEventListener('click', openReportModal);
     modalBackdrop.querySelector('#start-resume')?.addEventListener('click', () => {
       audio.unlock();
-      closeModal();
+      if (state.phase === 'reflection') openReflectionModal();
+      else if (state.seq === 0) beginSurvey();
+      else closeModal();
     });
-    modalBackdrop.querySelector('#start-new')?.addEventListener('click', async () => {
+    modalBackdrop.querySelector<HTMLButtonElement>('#start-new')?.addEventListener('click', async event => {
       audio.unlock();
-      if (hasResume || state.phase === 'completed') {
-        clearLocalState();
-        state = createInitialGameState();
-        await api.initSession(state.seed);
-        saveLocalState(state, 'local-only', api.getSessionId());
-        updateHud();
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      if (hasResume || hasReport) {
+        if (!window.confirm('Bắt đầu ca mới sẽ thay thế ca đang lưu trên thiết bị này. Bạn muốn tiếp tục?')) {
+          button.disabled = false;
+          return;
+        }
+        await restartShift();
+        return;
       }
-      activeModal = 'pre';
-      renderPreSurveyModal(modalBackdrop, dispatch, closeModal);
+      beginSurvey();
     });
+  };
+
+  const beginSurvey = () => {
+    canSave = true;
+    persist();
+    activeModal = 'pre';
+    renderPreSurveyModal(modalBackdrop, dispatch, closeModal);
+  };
+
+  const restartShift = async () => {
+    if (restarting) return;
+    restarting = true;
+    state = createInitialGameState();
+    previousSessionId = null;
+    hintLevel = 1;
+    player.resetPosition();
+    setSyncStatus('Đang tạo ca mới…');
+    await api.initSession(state.seed);
+    restarting = false;
+    setSyncStatus(api.isSynced() ? 'Đã kết nối tài khoản' : 'Lưu tiến độ trên thiết bị');
+    updateHud();
+    beginSurvey();
   };
 
   const triggerInteract = (): void => {
@@ -350,6 +455,7 @@ async function bootstrap(): Promise<void> {
       equipmentId = currentTarget.interactId as EquipmentId;
       activeModal = 'equipment';
       player.setPaused(true);
+      resetTouchInput();
       modalBackdrop.classList.add('open');
       renderEquipmentModal(modalBackdrop, equipmentId, state, dispatch, closeModal);
     } else if (currentTarget.interactKind === 'npc') {
@@ -380,6 +486,7 @@ async function bootstrap(): Promise<void> {
 
   // Global keyboard shortcuts
   window.addEventListener('keydown', (e) => {
+    if (restarting) return;
     if (e.key === 'Escape') {
       if (activeModal !== 'none' && activeModal !== 'start' && activeModal !== 'pre') {
         closeModal();
@@ -405,9 +512,9 @@ async function bootstrap(): Promise<void> {
   });
   window.addEventListener('blur', () => { if (activeModal === 'none') openPauseModal(); });
 
-  canvas.addEventListener('click', () => {
+  canvas.addEventListener('click', event => {
     audio.unlock();
-    if (activeModal === 'none' && !isTouchDevice()) {
+    if (activeModal === 'none' && (!touchDevice || (event instanceof PointerEvent && event.pointerType === 'mouse'))) {
       player.requestPointerLock();
     }
   });
@@ -425,7 +532,7 @@ async function bootstrap(): Promise<void> {
     (e.currentTarget as HTMLButtonElement).textContent = nextMuted ? '🔇 Đã tắt tiếng' : '🔊 Âm thanh';
   });
   document.getElementById('btn-hint')!.addEventListener('click', () => {
-    const m = getMissionDisplay(state);
+    const m = getMissionDisplay(state, touchDevice);
     const msg = m.hints[Math.min(2, hintLevel - 1)];
     dispatch({ type: 'USE_HINT', phase: state.phase, level: hintLevel });
     hintLevel = hintLevel >= 3 ? 1 : hintLevel + 1;
@@ -433,62 +540,67 @@ async function bootstrap(): Promise<void> {
   });
   interactPrompt.addEventListener('click', triggerInteract);
 
-  // Mobile touch controls
-  if (isTouchDevice()) {
-    document.getElementById('mobile-controls')!.classList.add('enabled');
+  if (touchDevice) {
     const joyZone = document.getElementById('joystick-zone')!;
     const joyKnob = document.getElementById('joystick-knob')!;
-    let joyId: number | null = null;
-    let lookId: number | null = null;
-    let lastLook = { x: 0, y: 0 };
-
-    joyZone.addEventListener('touchstart', (e) => {
-      const t = e.changedTouches[0];
-      joyId = t.identifier;
-    });
-    joyZone.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      for (const t of Array.from(e.changedTouches)) {
-        if (t.identifier === joyId) {
-          const rect = joyZone.getBoundingClientRect();
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const maxR = rect.width / 2 - 16;
-          const dx = Math.max(-maxR, Math.min(maxR, t.clientX - cx));
-          const dy = Math.max(-maxR, Math.min(maxR, t.clientY - cy));
-          joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-          player.setMobileMove(dx / maxR, dy / maxR);
-        }
-      }
-    });
-    const resetJoy = () => {
-      joyId = null;
+    const joystickMove = (event: PointerEvent) => {
+      const rect = joyZone.getBoundingClientRect();
+      const radius = rect.width / 2 - 22;
+      if (radius <= 0) return;
+      const dx = event.clientX - rect.left - rect.width / 2;
+      const dy = event.clientY - rect.top - rect.height / 2;
+      const scale = Math.max(radius, Math.hypot(dx, dy));
+      const x = dx / scale;
+      const y = dy / scale;
+      joyKnob.style.transform = `translate(calc(-50% + ${x * radius}px), calc(-50% + ${y * radius}px))`;
+      if (state.transport?.vehicle.occupied) forklift.setTouchDrive(-x, -y);
+      else player.setMobileMove(x, y);
+    };
+    const resetJoystick = bindPointerGesture(joyZone, event => {
+      if (activeModal !== 'none') return false;
+      joystickMove(event);
+      return true;
+    }, joystickMove, () => {
       joyKnob.style.transform = 'translate(-50%, -50%)';
       player.setMobileMove(0, 0);
-    };
-    joyZone.addEventListener('touchend', resetJoy);
-    joyZone.addEventListener('touchcancel', resetJoy);
+      forklift.setTouchDrive(0, 0);
+    });
 
-    canvas.addEventListener('touchstart', (e) => {
-      const t = e.changedTouches[0];
-      if (t.clientX > window.innerWidth * 0.35) {
-        lookId = t.identifier;
-        lastLook = { x: t.clientX, y: t.clientY };
+    let lastLook = { x: 0, y: 0 };
+    const resetLook = bindPointerGesture(canvas, event => {
+      if (event.pointerType === 'mouse' || activeModal !== 'none' || state.transport?.vehicle.occupied
+        || event.clientX < canvas.getBoundingClientRect().left + canvas.clientWidth * 0.35) return false;
+      lastLook = { x: event.clientX, y: event.clientY };
+      return true;
+    }, event => {
+      player.rotateByDelta(event.clientX - lastLook.x, event.clientY - lastLook.y);
+      lastLook = { x: event.clientX, y: event.clientY };
+    }, () => {});
+    let activeLift = 0;
+    const liftControls = [['mobile-lift-up', 1], ['mobile-lift-down', -1]] as const;
+    const resetLift = liftControls.map(([id, direction]) => bindPointerGesture(document.getElementById(id)!, () => {
+      if (activeLift !== 0 || activeModal !== 'none' || !state.transport?.vehicle.occupied) return false;
+      activeLift = direction;
+      forklift.setTouchLift(direction);
+      return true;
+    }, () => {}, () => {
+      if (activeLift === direction) {
+        activeLift = 0;
+        forklift.setTouchLift(0);
       }
-    });
-    canvas.addEventListener('touchmove', (e) => {
-      for (const t of Array.from(e.changedTouches)) {
-        if (t.identifier === lookId) {
-          player.rotateByDelta(t.clientX - lastLook.x, t.clientY - lastLook.y);
-          lastLook = { x: t.clientX, y: t.clientY };
-        }
-      }
-    });
+    }));
+    resetTouchInput = () => {
+      resetJoystick();
+      resetLook();
+      resetLift.forEach(reset => reset());
+    };
+    document.getElementById('mobile-load')!.addEventListener('click', () => forklift.handleLoad());
     document.getElementById('mobile-interact-btn')!.addEventListener('click', triggerInteract);
-    document.getElementById('mobile-wms-btn')!.addEventListener('click', () => openWms());
+    document.getElementById('mobile-wms-btn')!.addEventListener('click', () => {
+      if (activeModal === 'none') openWms();
+    });
   }
 
-  saveLocalState(state, 'local-only', api.getSessionId());
   if (new URLSearchParams(location.search).get('diagnostics') === '1') {
     Object.defineProperty(window, 'logisticsDiagnostics', {get: () => structuredClone({
       phase:state.phase, player:{x:player.camera.position.x,y:player.camera.position.y,z:player.camera.position.z,yaw:player.camera.rotation.y,pitch:player.camera.rotation.x},
@@ -526,10 +638,21 @@ async function bootstrap(): Promise<void> {
   updateHud();
   openStartModal();
 
+  if (touchDevice) {
+    document.getElementById('btn-pause')!.textContent = 'Tạm dừng';
+  }
+  let wasDriving = false;
   engine.runRenderLoop(() => {
+    const driving = !!state.transport?.vehicle.occupied;
+    if (driving !== wasDriving) {
+      wasDriving = driving;
+      resetTouchInput();
+      document.body.classList.toggle('driving', driving);
+      document.getElementById('mobile-interact-btn')!.textContent = driving ? 'Rời xe' : 'Tương tác';
+    }
     if (activeModal === 'none') {
       currentTarget = raycastInteractable(scene);
-      if (state.transport?.vehicle.occupied) currentTarget = {interactKind:'equipment',interactId:'forklift',interactLabel:`Xe nâng · ${state.transport.vehicle.load ? 'Có tải → '+state.transport.vehicle.load : 'Không tải'} · R/F nâng hạ · G nhận/đặt · E rời xe`};
+      if (state.transport?.vehicle.occupied) currentTarget = {interactKind:'equipment',interactId:'forklift',interactLabel:`Xe nâng · ${state.transport.vehicle.load ? 'Đang chở pallet' : 'Không tải'}${touchDevice ? '' : ' · R/F nâng hạ · G nhận/đặt · E rời xe'}`};
       if (currentTarget) {
         interactLabel.textContent = currentTarget.interactLabel;
         interactPrompt.classList.add('visible');
@@ -543,13 +666,20 @@ async function bootstrap(): Promise<void> {
   });
 
   window.addEventListener('resize', () => engine.resize());
-  window.addEventListener('beforeunload', () => {
-    saveLocalState(state, 'local-only', api.getSessionId());
-    forklift.dispose();
-    player.dispose();
-    scene.dispose();
-    engine.dispose();
+  const checkpoint = () => {
+    resetTouchInput();
+    persist();
+    if (activeModal === 'none') openPauseModal();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') checkpoint();
   });
+  window.addEventListener('pagehide', checkpoint);
+  window.addEventListener('pageshow', () => engine.resize());
 }
 
-void bootstrap();
+void bootstrap().catch(error => {
+  console.error('Logistics initialization failed', error);
+  const status = document.getElementById('loading-status');
+  if (status) status.textContent = 'Không mở được kho 3D. Hãy tải lại hoặc quay về Phòng mô phỏng.';
+});

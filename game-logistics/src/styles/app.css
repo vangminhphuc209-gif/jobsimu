@@ -172,3 +172,98 @@ input[type="number"], input[type="text"], textarea, select {
   .modal-card { max-height: 94vh; }
   table.wms-table { font-size: 12px; }
 }
+
+body:has(.modal-backdrop.open) :is(.hud-top-right, .mobile-controls, #interact-prompt, #crosshair) {
+  visibility: hidden;
+}
+
+.modal-backdrop {
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.modal-card {
+  max-height: 100%;
+  min-height: 0;
+}
+.modal-head, .modal-foot, .wms-tabs { flex-shrink: 0; }
+.modal-head, .modal-foot { flex-wrap: wrap; }
+.modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.modal-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.btn, .hud-btn, .mobile-act-btn, .wms-tab { min-height: 44px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.btn-primary, .hud-btn-primary, .wms-tab.active { color: #082031; }
+.btn-primary:hover, .hud-btn-primary:hover { color: #fff; }
+:is(a, button, select, input, textarea, .wms-table-scroll):focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+.wms-table-scroll { max-width: 100%; overflow-x: auto; }
+
+.report-card .badge { font-size: 0.875rem; }
+.report-indicator-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.survey-field { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; }
+.survey-field select { min-height: 44px; }
+
+.touch-device #game-canvas { touch-action: none; }
+.touch-device .mobile-controls { display: block; }
+.touch-device #btn-wms, .touch-device #interact-prompt > span:first-child { display: none; }
+.touch-device .hud-top-right {
+  top: auto;
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(38px + env(safe-area-inset-bottom));
+  max-width: none;
+  justify-content: space-between;
+}
+.touch-device .hud-btn { padding-inline: 8px; }
+.touch-device .hud-sync-pill {
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  left: max(8px, env(safe-area-inset-left));
+  max-width: calc(100% - 16px);
+}
+.touch-device #joystick-zone {
+  bottom: calc(94px + env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  width: 96px;
+  height: 96px;
+}
+.touch-device .mobile-actions {
+  bottom: calc(94px + env(safe-area-inset-bottom));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 4px;
+}
+.mobile-forklift-actions { display: none; }
+.touch-device.driving .mobile-forklift-actions { display: flex; gap: 4px; }
+.touch-device.driving #mobile-wms-btn { display: none; }
+.mobile-act-btn { touch-action: none; padding: 8px 10px; }
+.touch-device #interact-prompt {
+  top: 58%;
+  bottom: auto;
+  max-width: min(260px, 90vw);
+  width: max-content;
+  color: var(--text);
+  pointer-events: none;
+}
+.touch-device #toast-box { top: 33%; width: min(340px, calc(100% - 16px)); }
+
+@media (max-width: 480px) {
+  .modal-head, .modal-body, .modal-foot, .wms-tabs { padding-inline: 12px; }
+  .report-card .modal-head h2 { font-size: 1rem; }
+  .report-card .modal-foot .btn { flex: 1 1 135px; }
+  .hud-top-left { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .touch-device .hud-top-left { max-width: 56vw; }
+  .touch-device .hud-top-right { left: auto; }
+  .touch-device #joystick-zone { bottom: calc(36px + env(safe-area-inset-bottom)); }
+}

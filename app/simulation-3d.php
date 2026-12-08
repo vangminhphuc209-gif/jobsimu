@@ -10,10 +10,10 @@ if ($career === 'chuyen-vien-logistics') {
     <div class="container hub-section">
         <a href="<?=url('index.php?page=simulations')?>">← Phòng trải nghiệm nghề</a>
         <h1>Hành trình của một đơn hàng — Nhân viên Vận hành kho &amp; Điều phối</h1>
-        <p>Thời lượng dự kiến 15–20 phút. Dùng máy tính và bàn phím để vận hành xe nâng; có phần luyện điều khiển đầu ca. Báo cáo chỉ được ghi nhận hoàn thành khi server xác minh chuỗi nghiệp vụ.</p><p>Trải nghiệm một ca làm việc tại Trung tâm phân phối Bình An: kiểm đếm nhập hàng, lưu kho, soạn đơn, đóng gói, xử lý thiếu hàng và bàn giao xuất kho.</p>
+        <p>Thời lượng dự kiến 15–20 phút. Có phần luyện điều khiển đầu ca. Dùng bàn phím trên máy tính hoặc các nút cảm ứng trên điện thoại. Báo cáo chỉ được ghi nhận hoàn thành khi server xác minh chuỗi nghiệp vụ.</p><p>Trải nghiệm một ca làm việc tại Trung tâm phân phối Bình An: kiểm đếm nhập hàng, lưu kho, soạn đơn, đóng gói, xử lý thiếu hàng và bàn giao xuất kho.</p>
         <?php if (simulation_logistics_3d_available()): ?>
             <p><a data-tour="simulation-start" class="btn btn-primary" href="<?=url('game-logistics/dist/index.html')?>">Bắt đầu mô phỏng 3D →</a></p>
-            <p class="text-sm text-slate-600">Trò chơi mở toàn màn hình khi bạn chọn bắt đầu; tiến độ được lưu để tiếp tục sau.</p>
+            <p class="text-sm text-slate-600">Bạn có thể tiếp tục ca đã lưu khi mở lại trò chơi trên cùng thiết bị và trình duyệt.</p>
         <?php else: ?>
             <div class="card">
                 <h2>Đang chuẩn bị</h2>

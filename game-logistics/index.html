@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Hành trình của một đơn hàng — Mô phỏng Logistics 3D</title>
 </head>
 <body>
@@ -28,26 +28,36 @@
     <span id="interact-label">Tương tác</span>
   </button>
 
-  <div class="hud-sync-pill" id="sync-status">💾 Lưu trên thiết bị</div>
+  <div class="hud-sync-pill" id="sync-status" role="status">Đang kiểm tra ca đã lưu…</div>
   <div id="toast-box" aria-live="polite"></div>
 
   <!-- Mobile controls -->
   <div class="mobile-controls" id="mobile-controls">
     <div id="joystick-zone"><div id="joystick-knob"></div></div>
     <div class="mobile-actions">
-      <button class="mobile-act-btn" id="mobile-interact-btn">Tương tác (E)</button>
-      <button class="mobile-act-btn" id="mobile-wms-btn">Mở WMS</button>
+      <div class="mobile-forklift-actions">
+        <button type="button" class="mobile-act-btn" id="mobile-lift-up">Nâng</button>
+        <button type="button" class="mobile-act-btn" id="mobile-lift-down">Hạ</button>
+        <button type="button" class="mobile-act-btn" id="mobile-load">Nhận / đặt</button>
+      </div>
+      <button type="button" class="mobile-act-btn" id="mobile-interact-btn">Tương tác</button>
+      <button type="button" class="mobile-act-btn" id="mobile-wms-btn">Mở WMS</button>
     </div>
   </div>
 
   <!-- Shared Modal Backdrop -->
-  <div class="modal-backdrop open" id="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-backdrop open" id="modal-backdrop" role="dialog" aria-modal="true" aria-label="Mô phỏng Logistics">
     <div class="modal-card" style="max-width:560px;">
       <div class="modal-head"><h2>Đang khởi tạo không gian 3D...</h2></div>
-      <div class="modal-body" id="loading-status">Đang tải tài nguyên kho hàng (GLB)...</div>
+      <div class="modal-body" id="loading-status" role="status">Đang tải kho hàng…</div>
+      <div class="modal-foot">
+        <a class="btn" href="?quality=low">Tải lại ở chế độ nhẹ</a>
+        <a class="btn" href="../../index.php?page=simulations">Về Phòng mô phỏng</a>
+      </div>
     </div>
   </div>
 
+  <noscript>Bật JavaScript để mở mô phỏng 3D.</noscript>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

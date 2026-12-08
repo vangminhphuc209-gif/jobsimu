@@ -1,5 +1,6 @@
-import { Scene, UniversalCamera, Vector3 } from '@babylonjs/core';
+import { FreeCameraMouseInput, Scene, UniversalCamera, Vector3 } from '@babylonjs/core';
 import { SPAWN_POINT, WAREHOUSE_DEPTH, WAREHOUSE_WIDTH } from '../world/layoutData';
+import type { PlayerPose } from '../persistence/localSave';
 
 export interface PlayerSettings {
   sensitivity: number; // 0.5 .. 2.0
@@ -51,6 +52,9 @@ export class PlayerController {
     this.camera.keysLeft = [65, 37];
     this.camera.keysRight = [68, 39];
 
+    this.camera.inputs.removeByType('FreeCameraTouchInput');
+    const mouse = this.camera.inputs.attached.mouse;
+    if (mouse instanceof FreeCameraMouseInput) mouse.touchEnabled = false;
     this.camera.attachControl(canvas, true);
 
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
@@ -156,6 +160,16 @@ export class PlayerController {
   resetPosition(): void {
     this.camera.position.set(SPAWN_POINT.x, SPAWN_POINT.y, SPAWN_POINT.z);
     this.camera.setTarget(new Vector3(5.2, 1.5, 2.5));
+  }
+
+  getPose(): PlayerPose {
+    const { x, y, z } = this.camera.position;
+    return { x, y, z, yaw: this.camera.rotation.y, pitch: this.camera.rotation.x };
+  }
+
+  restorePose(pose: PlayerPose): void {
+    this.camera.position.set(pose.x, pose.y, pose.z);
+    this.camera.rotation.set(pose.pitch, pose.yaw, 0);
   }
 
   dispose(): void {

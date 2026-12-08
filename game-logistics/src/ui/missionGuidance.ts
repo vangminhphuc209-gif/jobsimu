@@ -20,7 +20,8 @@ const PHASE_ORDER: Phase[] = [
   'completed',
 ];
 
-export function getMissionDisplay(state: GameState): MissionDisplay {
+export function getMissionDisplay(state: GameState, touch = false): MissionDisplay {
+  const interact = touch ? 'nút Tương tác' : 'E';
   const idx = PHASE_ORDER.indexOf(state.phase);
   const progressPercent = Math.round((idx / (PHASE_ORDER.length - 1)) * 100);
 
@@ -29,12 +30,14 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
       return {
         stepLabel: 'T0 · Nhận bàn giao ca',
         title: 'Làm quen văn phòng điều phối',
-        instruction: 'Gặp Quản lý kho (Chú Hùng), mở hệ thống WMS (phím Tab hoặc bàn máy tính) và quét thử kiện hàng mẫu.',
+        instruction: touch
+          ? 'Gặp Quản lý kho (Chú Hùng), mở WMS và quét thử kiện hàng mẫu bằng nút Tương tác.'
+          : 'Gặp Quản lý kho (Chú Hùng), mở hệ thống WMS (phím Tab hoặc bàn máy tính) và quét thử kiện hàng mẫu.',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Hoàn thành 3 việc tại Vùng A trước khi ra khu nhập hàng.',
           'Chỉ vùng: Vùng A (Văn phòng điều phối) ngay nơi bạn đứng — nhìn vào Chú Hùng, máy tính hoặc thùng mở trên sàn.',
-          'Thao tác: Tiến lại gần (dưới 2.5m), hướng tâm ngắm vào đối tượng và nhấn E (hoặc nút Tương tác).',
+          `Thao tác: Tiến lại gần (dưới 2,5 m), hướng tâm ngắm vào đối tượng và nhấn ${interact}.`,
         ],
       };
     case 'receiving':
@@ -46,7 +49,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
         hints: [
           'Nhắc mục tiêu: Ghi nhận đúng số kiện đạt và số kiện hư hỏng cho NB-01 và BT-02.',
           'Chỉ vùng: Vùng B nằm ở phía Đông Vùng A (bảng xanh "B. NHẬP HÀNG & KIỂM ĐẾM").',
-          'Thao tác: Nhấn E vào Anh Tuấn hoặc Trạm IN-01, rồi mở tab "Nhập hàng" trong WMS để nhập 9 đạt / 1 hỏng (NB-01) và 6 đạt / 0 hỏng (BT-02).',
+          `Thao tác: Dùng ${interact} ở Anh Tuấn hoặc Trạm IN-01, rồi mở tab "Nhập hàng" trong WMS để nhập 9 đạt / 1 hỏng (NB-01) và 6 đạt / 0 hỏng (BT-02).`,
         ],
       };
     case 'putaway':
@@ -54,14 +57,16 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
         stepLabel: 'T2 · Lưu kho & Cách ly',
         title: 'Cất hàng vào đúng vị trí kệ',
         instruction: state.transport
-          ? 'Đi bộ đến khu nhập và nhấn E để quét từng nhãn pallet. Kiểm tra xe nâng ở giữa kho, rồi dùng xe chuyển pallet đến các ô sàn A01, B01 và HOLD-01 theo nhãn.'
+          ? `Đi bộ đến khu nhập và dùng ${interact} để quét nhãn pallet. Kiểm tra xe nâng ở giữa kho, rồi chuyển pallet đến ô sàn A01, B01 và HOLD-01 theo nhãn.`
           : 'Đưa 9 NB-01 đạt đến A01, 6 BT-02 đến B01 và 1 NB-01 lỗi đến khu cách ly HOLD-01 trong tab Nhập hàng.',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Không đưa hàng lỗi vào tồn khả dụng; mỗi SKU có kệ quy định riêng.',
           'Chỉ vùng: Vùng C (giữa kho) có kệ A01, B01, C01; Vùng D (bên phải) là khu cách ly HOLD-01.',
           state.transport
-            ? 'Thao tác: Quét nhãn khi đi bộ (E), rồi nhấn E vào xe sau khi kiểm tra. Lái bằng WASD hoặc phím mũi tên. Hạ càng bằng F, đưa đầu càng sát mặt nhãn và nhấn G để nhận. Đến đúng ô sàn, hạ càng và nhấn G để đặt.'
+            ? (touch
+              ? 'Thao tác: Dùng Tương tác để quét nhãn khi đi bộ và lên xe sau khi kiểm tra. Dùng cần để lái. Giữ Hạ, đưa đầu càng sát mặt nhãn rồi bấm Nhận / đặt. Đến đúng ô sàn, hạ càng và bấm Nhận / đặt lần nữa.'
+              : 'Thao tác: Quét nhãn khi đi bộ (E), rồi nhấn E vào xe sau khi kiểm tra. Lái bằng WASD hoặc phím mũi tên. Hạ càng bằng F, đưa đầu càng sát mặt nhãn và nhấn G để nhận. Đến đúng ô sàn, hạ càng và nhấn G để đặt.')
             : 'Thao tác: Mở WMS → tab "Nhập hàng" → chọn vị trí A01, B01 hoặc HOLD-01 theo lô rồi xác nhận cất hàng.',
         ],
       };
@@ -74,7 +79,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
         hints: [
           'Nhắc mục tiêu: Lấy đủ 6 NB-01 và 4 BT-02 cho đơn SO-101.',
           'Chỉ vùng: Kệ A01 và B01 nằm ở Vùng C (giữa kho).',
-          'Thao tác: Tới kệ A01/B01 nhấn E, hoặc mở WMS → tab "Đơn hàng" → bấm Lấy hàng đúng SKU.',
+          `Thao tác: Dùng ${interact} tại kệ A01/B01, hoặc mở WMS → tab "Đơn hàng" → bấm Lấy hàng đúng SKU.`,
         ],
       };
     case 'packing':
@@ -86,7 +91,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
         hints: [
           'Nhắc mục tiêu: Đóng gói hoàn chỉnh đơn SO-101.',
           'Chỉ vùng: Vùng E nằm ở góc Tây Nam (băng chuyền dài & bàn đóng gói).',
-          'Thao tác: Nhấn E vào bàn PACK-01 hoặc mở WMS → tab "Đơn hàng" → Đóng gói SO-101.',
+          `Thao tác: Dùng ${interact} tại bàn PACK-01 hoặc mở WMS → tab "Đơn hàng" → Đóng gói SO-101.`,
         ],
       };
     case 'exception':
@@ -105,7 +110,7 @@ export function getMissionDisplay(state: GameState): MissionDisplay {
       return {
         stepLabel: 'T6 · Bàn giao xuất hàng (OUT-01)',
         title: 'Hoàn tất SO-102 và xuất kho',
-        instruction: 'Nhiệm vụ +10 điểm: kiểm tra xe kéo điện ở giữa kho (E). Lấy & đóng gói nhanh SO-102 (5 PN-03 tại kệ C01), sau đó bàn giao cả SO-101 và SO-102 tại cửa xuất OUT-01 (Vùng F).',
+        instruction: `Dùng ${interact} để kiểm tra xe kéo điện giữa kho. Lấy và đóng gói SO-102 (5 PN-03 tại kệ C01), rồi bàn giao SO-101 và SO-102 tại OUT-01 (Vùng F).`,
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Xuất đủ SO-101 và SO-102 tại cửa OUT-01.',
