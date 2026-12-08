@@ -55,3 +55,8 @@
 
 - Nhánh `codex/logistics-evidence-upgrade`, base `622a3ce1677094f5d604a3b9325998798b4a43a4`. Trang giới thiệu không tự tải iframe game; tải kho 3D và xác định tài khoản chạy song song.
 - Kiểm kê build và giới hạn đo đạc: [PERFORMANCE_PHASE1.md](PERFORMANCE_PHASE1.md). Không đo hoặc triển khai production.
+
+## 2026-12-08 — Phase 2 kế hoạch từ hồ sơ
+
+- Báo cáo 5 bài nay có lựa chọn ngành và ba nhiệm vụ theo tháng dựa trên hồ sơ tự khai, có kiểm tra ngành và chống thêm trùng ở server.
+- Chi tiết, kiểm thử và giới hạn dữ liệu: [ASSESSMENT_PLAN_PHASE2.md](ASSESSMENT_PLAN_PHASE2.md). Chưa triển khai production.

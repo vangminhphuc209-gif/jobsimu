@@ -1016,15 +1016,15 @@ function assessment_get_matching_training_majors(array $careerIds, string $holla
 /** Only show majors with an explicit catalog mapping to a suggested career. */
 function assessment_get_mapped_major_suggestions(int $userId, int $limit = 3): array
 {
-    $stmt = db()->prepare("SELECT tm.id, tm.name FROM assessments a
+    $stmt = db()->prepare("SELECT tm.id, tm.name, tmm.mapping_status FROM assessments a
         JOIN assessment_matches am ON am.assessment_id = a.id
         JOIN career_major_paths cmp ON cmp.career_id = am.career_id
         JOIN training_major_mappings tmm ON tmm.existing_major_id = cmp.major_id
         JOIN training_majors tm ON tm.id = tmm.training_major_id
         WHERE a.user_id = ? AND a.id = (SELECT MAX(id) FROM assessments WHERE user_id = ?)
-          AND tmm.mapping_status IN ('approved','confirmed') AND tmm.has_conflict = 0
-          AND tm.verification_status IN ('verified','standardized')
-        ORDER BY am.rank_order, tm.name LIMIT " . max(1, min(5, $limit)));
+          AND tmm.mapping_status IN ('approved','confirmed','pending_review') AND tmm.has_conflict = 0
+          AND tm.verification_status IN ('verified','standardized','pending_review')
+        ORDER BY CASE WHEN tmm.mapping_status IN ('approved','confirmed') THEN 0 ELSE 1 END, am.rank_order, tm.name LIMIT " . max(1, min(5, $limit)));
     $stmt->execute([$userId, $userId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     return array_values(array_reduce($rows, static function (array $unique, array $row): array {
@@ -1192,9 +1192,9 @@ function assessment_render_single_result(int $userId, string $type, ?int $assess
             <p class="text-base leading-relaxed text-slate-800 mt-3">Đây là một góc nhìn để tìm hiểu thêm, chưa phải kết luận về ngành phù hợp.</p>
             <?php if ($stepMajors): ?>
                 <h3 class="text-lg font-bold text-slate-900 mt-4">Ngành có thể tìm hiểu</h3>
-                <p class="text-base text-slate-700">Gợi ý từ kết quả Holland gần nhất và liên kết nghề với ngành trong danh mục. Bài <?=e($step['short_name'])?> bổ sung góc nhìn để bạn cân nhắc.</p>
+                <p class="text-base text-slate-700">Gợi ý từ kết quả Holland gần nhất và liên kết nghề với ngành trong danh mục; liên kết chờ duyệt được ghi rõ. Bài <?=e($step['short_name'])?> bổ sung góc nhìn để bạn cân nhắc.</p>
                 <ul class="text-base leading-relaxed text-slate-800 mt-2">
-                    <?php foreach ($stepMajors as $major): ?><li><?=e($major['name'])?></li><?php endforeach; ?>
+                    <?php foreach ($stepMajors as $major): ?><li><?=e($major['name'])?><?=($major['mapping_status'] ?? '') === 'pending_review' ? ' · Đang chờ xác minh liên kết' : ''?></li><?php endforeach; ?>
                 </ul>
             <?php endif; ?>
             <div class="flex flex-wrap gap-3 mt-4">
@@ -1690,7 +1690,7 @@ function assessment_render_comprehensive_report(int $userId): void
 
     // Get matching training majors and admissions
     $trainingMajors = assessment_get_matching_training_majors($careerIds, $hCode, $bScores);
-    try { $mappedMajorSuggestions = assessment_get_mapped_major_suggestions($userId); } catch (Throwable $e) { $mappedMajorSuggestions = []; }
+    try { $mappedMajorSuggestions = assessment_get_mapped_major_suggestions($userId, 5); } catch (Throwable $e) { $mappedMajorSuggestions = []; }
     $academicProfile = assessment_get_academic_profile($userId);
     $calculatedCombos = assessment_calculate_combinations_scores($academicProfile['subject_scores']);
     $matchingAdmissions = assessment_get_matching_admissions($careerIds, $academicProfile['target_region']);
@@ -1772,8 +1772,27 @@ function assessment_render_comprehensive_report(int $userId): void
                 <h3 class="text-lg font-bold text-slate-900">Hướng tìm hiểu tiếp theo</h3>
                 <p class="text-base text-slate-700 mt-2"><?=$matches ? 'Từ kết quả Holland và điều kiện đã khai, hãy xem các nghề gợi ý rồi đối chiếu ngành đào tạo và yêu cầu tuyển sinh.' : 'Hoàn thành Holland và điều kiện học tập để có thêm căn cứ gợi ý nghề, ngành đào tạo.'?></p>
                 <?php if ($matches): ?><p class="text-base font-semibold text-slate-900 mt-2"><?=e(implode(' · ', array_column(array_slice($matches, 0, 3), 'title')))?></p><?php endif; ?>
-                <?php if ($mappedMajorSuggestions): ?><p class="text-base text-slate-800 mt-2">Ngành có liên kết trong danh mục: <strong><?=e(implode(' · ', array_column($mappedMajorSuggestions, 'name')))?></strong></p><?php endif; ?>
-                <a class="btn btn-primary mt-3" href="<?=url('index.php?page=ai-roadmap')?>">Lập kế hoạch từ hồ sơ và môn học</a>
+                <?php if ($mappedMajorSuggestions): ?><p class="text-base text-slate-800 mt-2">Ngành có liên kết trong danh mục (một số liên kết đang chờ xác minh): <strong><?=e(implode(' · ', array_column($mappedMajorSuggestions, 'name')))?></strong></p><?php endif; ?>
+                <?php if ($mappedMajorSuggestions): ?>
+                    <form method="post" action="<?=url('index.php?page=assessment-plan-save')?>" class="mt-4">
+                        <?=csrf_field()?>
+                        <fieldset>
+                            <legend class="text-base font-semibold text-slate-900">Chọn 1–2 ngành để lập kế hoạch 3 tháng</legend>
+                            <p class="text-sm text-slate-700 mb-2">Gợi ý dựa trên liên kết nghề và ngành trong danh mục. Liên kết chờ xác minh được ghi rõ; bạn có thể đổi hướng sau.</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                <?php foreach ($mappedMajorSuggestions as $major): ?>
+                                    <label class="flex items-center gap-2 p-3 border border-slate-200 rounded-xl bg-white text-base text-slate-800">
+                                        <input type="checkbox" name="major_ids[]" value="<?=e((string)$major['id'])?>"> <?=e($major['name'])?><?=($major['mapping_status'] ?? '') === 'pending_review' ? ' · Đang chờ xác minh liên kết' : ''?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </fieldset>
+                        <button type="submit" class="btn btn-primary mt-3">Thêm 3 việc vào kế hoạch</button>
+                    </form>
+                <?php else: ?>
+                    <p class="text-base text-slate-700 mt-3">Chưa có liên kết ngành đã duyệt cho hồ sơ này. Bạn vẫn có thể tự lập kế hoạch.</p>
+                    <a class="btn btn-primary mt-3" href="<?=url('index.php?page=ai-roadmap')?>">Mở kế hoạch của tôi</a>
+                <?php endif; ?>
             </div>
             <div id="ai-analysis" class="mt-5 p-4 rounded-xl bg-white border border-brand-200">
                 <h3 class="text-lg font-bold text-slate-900">Phân tích thêm cùng Trợ lý La Bàn</h3>

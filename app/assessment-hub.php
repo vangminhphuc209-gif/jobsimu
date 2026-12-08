@@ -12,6 +12,22 @@ if ($page === 'assessment-report-ai') {
     redirect('index.php?page=assessment-report#ai-analysis');
 }
 
+if ($page === 'assessment-plan-save') {
+    if (!is_post()) { http_response_code(405); exit; }
+    verify_csrf();
+    require_once __DIR__ . '/assessment-plan.php';
+    try {
+        $ids = $_POST['major_ids'] ?? [];
+        if (!is_array($ids)) throw new InvalidArgumentException('Hãy chọn một hoặc hai ngành.');
+        $created = assessment_plan_save($studentId, $ids);
+        flash('success', $created ? "Đã thêm {$created} việc vào kế hoạch 3 tháng." : 'Các việc này đã có trong kế hoạch của bạn.');
+        redirect('index.php?page=ai-roadmap#user-roadmap');
+    } catch (InvalidArgumentException $e) {
+        flash('error', $e->getMessage());
+        redirect('index.php?page=assessment-report#report-quick-title');
+    }
+}
+
 // Handle student reflection feedback save
 if ($page === 'assessment-reflection-save' && is_post()) {
     verify_csrf();

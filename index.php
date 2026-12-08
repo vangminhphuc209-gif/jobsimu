@@ -28,7 +28,7 @@ if($page==='university-explorer') require __DIR__.'/app/university-explorer.php'
 if(in_array($page,['majors','major-detail'],true)) require __DIR__.'/app/majors-explorer.php';
 if($page==='home') require __DIR__.'/app/home-hubs.php';
 if(in_array($page,['knowledge-hub','careers'],true)) require __DIR__.'/app/knowledge-hub.php';
-if(in_array($page,['assessment-hub','test-big5','test-caas','test-mbti','test-eq','assessment-report','assessment-report-ai','assessment-result','assessment-reflection-save','academic-profile-save','plan-quick-add'],true)) require __DIR__.'/app/assessment-hub.php';
+if(in_array($page,['assessment-hub','test-big5','test-caas','test-mbti','test-eq','assessment-report','assessment-report-ai','assessment-plan-save','assessment-result','assessment-reflection-save','academic-profile-save','plan-quick-add'],true)) require __DIR__.'/app/assessment-hub.php';
 if(in_array($page,['ai-roadmap','ai-chat'],true)) require __DIR__.'/app/ai-roadmap.php';
 if($page==='simulation-3d') require __DIR__.'/app/simulation-3d.php';
 if($page==='soka-mirror') { require __DIR__.'/app/soka-mirror.php'; exit; }
