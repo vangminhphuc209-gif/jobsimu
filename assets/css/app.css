@@ -2848,3 +2848,26 @@ button[data-add-compare].is-added {
   font-size: 0.8125rem;
   line-height: 1.4;
 }
+
+.page-head.assessment-dark-head .page-title,
+.page-head.assessment-dark-head .breadcrumb,
+.page-head.assessment-dark-head .breadcrumb a,
+.page-head.assessment-dark-head .breadcrumb [aria-current="page"] {
+  color: #fff;
+}
+.page-head.assessment-dark-head p { color: #e2e8f0; }
+.page-head.assessment-dark-head .btn-outline {
+  background: #334155;
+  border-color: #94a3b8;
+  color: #fff;
+}
+.assessment-quick-summary {
+  background: #eef2ff;
+  color: #0f172a;
+}
+.assessment-quick-summary article,
+.assessment-quick-summary > div > div {
+  background: #fff;
+}
+.assessment-quick-summary p { color: #334155; }
+.assessment-quick-summary a:not(.btn) { color: #3730a3; }

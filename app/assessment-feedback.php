@@ -1141,7 +1141,7 @@ function assessment_render_single_result(int $userId, string $type, ?int $assess
     $pageTitle = 'Kết quả ' . $step['short_name'] . ' (' . $step['step_number'] . '/5)';
     require __DIR__ . '/header.php';
     ?>
-    <section data-tour="assessment-result" class="page-head assessment-dark-head text-white py-8">
+    <section data-tour="assessment-result" class="page-head assessment-dark-head text-white py-8" style="background:#0f172a;color:#fff">
         <div class="container">
             <nav class="breadcrumb mb-3 text-slate-300 text-xs flex items-center justify-between" aria-label="Đường dẫn trang">
                 <div>
@@ -1720,33 +1720,33 @@ function assessment_render_comprehensive_report(int $userId): void
     $pageTitle = 'Báo cáo Đánh giá Tổng hợp Đa chiều';
     require __DIR__ . '/header.php';
     ?>
-    <section class="page-head assessment-dark-head text-white py-8">
+    <section class="page-head assessment-dark-head text-white py-8" style="background:#0f172a;color:#fff">
         <div class="container">
-            <nav class="breadcrumb mb-3 text-slate-300 text-xs" aria-label="Đường dẫn trang">
+            <nav class="breadcrumb mb-3 text-slate-300 text-xs" aria-label="Đường dẫn trang" style="color:#e2e8f0">
                 <a href="<?=url('index.php?page=home')?>" class="hover:text-white">Trang chủ</a>
                 <span class="breadcrumb-sep">/</span>
                 <a href="<?=url('index.php?page=assessment-hub')?>" class="hover:text-white">Hiểu bản thân</a>
                 <span class="breadcrumb-sep">/</span>
-                <span aria-current="page" class="text-white font-semibold">Báo cáo tổng hợp đa chiều</span>
+                <span aria-current="page" class="text-white font-semibold" style="color:#fff">Báo cáo tổng hợp đa chiều</span>
             </nav>
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold <?=$allDone ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/30' : 'bg-brand-500/30 text-brand-200 border border-brand-400/30'?> mb-2">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold <?=$allDone ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/30' : 'bg-brand-500/30 text-brand-200 border border-brand-400/30'?> mb-2" style="color:#fff;background:rgba(79,70,229,.45);border:1px solid #a5b4fc">
                         <span><?=$allDone ? '🏆' : '🔄'?></span>
                         <span><?=$allDone ? 'Hồ sơ hoàn chỉnh 5/5 bài đánh giá' : 'Tiến độ: Đã làm ' . $completedCount . '/5 bài'?></span>
                     </span>
-                    <h1 class="page-title text-2xl md:text-3xl font-black text-white mb-1">
+                    <h1 class="page-title text-2xl md:text-3xl font-black text-white mb-1" style="color:#fff">
                         Hồ sơ trải nghiệm & Báo cáo hướng nghiệp đa chiều
                     </h1>
-                    <p class="text-slate-300 text-xs md:text-sm">
+                    <p class="text-slate-300 text-xs md:text-sm" style="color:#e2e8f0">
                         Tổng hợp khoa học từ Sở thích, Tính cách, Khả năng thích ứng, Phong cách tương tác và Cảm xúc
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" onclick="window.print()" class="btn btn-outline btn-sm bg-white/10 hover:bg-white/20 text-white border-white/20">
+                    <button type="button" onclick="window.print()" class="btn btn-outline btn-sm bg-white/10 hover:bg-white/20 text-white border-white/20" style="color:#fff;background:#334155;border:1px solid #94a3b8">
                         🖨️ In / Tải PDF
                     </button>
-                    <a class="btn btn-outline btn-sm bg-white/10 hover:bg-white/20 text-white border-white/20" href="<?=url('index.php?page=assessment-hub')?>">
+                    <a class="btn btn-outline btn-sm bg-white/10 hover:bg-white/20 text-white border-white/20" style="color:#fff;background:#334155;border:1px solid #94a3b8" href="<?=url('index.php?page=assessment-hub')?>">
                         ← Bộ công cụ đánh giá
                     </a>
                 </div>
@@ -1756,7 +1756,7 @@ function assessment_render_comprehensive_report(int $userId): void
 
     <div class="container py-8 space-y-8 assessment-report-readable">
 
-        <section class="card p-6 border border-brand-200 bg-brand-50" aria-labelledby="report-quick-title">
+        <section class="card p-6 border border-brand-200 bg-brand-50 assessment-quick-summary" aria-labelledby="report-quick-title">
             <h2 id="report-quick-title" class="text-xl font-bold text-slate-900 mb-2">Tóm tắt 5 bài đánh giá</h2>
             <p class="text-base leading-relaxed text-slate-700 mb-4">Mỗi bài cho một góc nhìn. Bạn có thể xem phần phân tích đầy đủ ở bên dưới.</p>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
