@@ -1,7 +1,16 @@
-import { Color3, DynamicTexture, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { Axis } from '@babylonjs/core/Maths/math.axis';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { Scene } from '@babylonjs/core/scene';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { GameAction, GameState } from '../domain/types';
 import { DROP_BAYS, PALLETS, forkTip } from '../domain/transport';
 import { PlayerController } from './playerController';
+import { FORKLIFT_TIRE_RADIUS } from '../world/equipmentBuilder';
+import { industrialMaterial, type IndustrialSurfaces } from '../world/industrialMaterials';
 
 /** Kinematic, low-speed vehicle. Inventory changes only through reducer actions. */
 export class ForkliftController {
@@ -9,15 +18,33 @@ export class ForkliftController {
   private pallets = new Map<string,TransformNode>();
   private root: TransformNode;
   private wasDriving = false;
+  private hull;
+  private forks;
+  private carriage;
+  private wheels;
+  private wheelRotation = 0;
+  private readonly wheelAxle = Quaternion.RotationAxis(Axis.Z, Math.PI / 2);
+  private velocity = 0;
   private lastExit: Vector3 | null = null;
   private touch = { steer: 0, forward: 0, lift: 0 };
-  constructor(private scene:Scene,private player:PlayerController,private state:()=>GameState,private paused:()=>boolean,private dispatch:(a:GameAction)=>void,private feedback:(s:string)=>void) {
+  constructor(private scene:Scene,private player:PlayerController,private state:()=>GameState,private paused:()=>boolean,private dispatch:(a:GameAction)=>void,private feedback:(s:string)=>void, surfaces: IndustrialSurfaces) {
     this.root=scene.getTransformNodeByName('forklift')!;
+    const parts = this.root.getChildMeshes();
+    this.hull = parts.find(mesh => mesh.name === 'forklift-interaction-hull')!;
+    this.forks = parts.filter(mesh => mesh.name === 'forklift-fork');
+    this.carriage = parts.find(mesh => mesh.name === 'forklift-carriage')!;
+    this.wheels = parts.filter(mesh => mesh.name === 'forklift-wheel');
+    const holdCargo = industrialMaterial(scene, 'quarantine-carton', '#956758', 0, .91);
+    holdCargo.baseTexture = surfaces.kraft.baseTexture;
+    holdCargo.normalTexture = surfaces.kraft.normalTexture;
     for(const p of PALLETS) {
       const root=new TransformNode(p.id,scene); this.pallets.set(p.id,root);
-      const wood=new StandardMaterial(`${p.id}-wood`,scene);wood.diffuseColor=Color3.FromHexString('#ac8050');
-      const cargo=new StandardMaterial(`${p.id}-cargo`,scene);cargo.diffuseColor=Color3.FromHexString(p.hold?'#e16a58':'#cbb080');
-      for(let i=0;i<5;i++) {const slat=MeshBuilder.CreateBox(`${p.id}-slat-${i}`,{width:.18,height:.12,depth:1},scene);slat.parent=root;slat.position.set(-.44+i*.22,.13,0);slat.material=wood;}
+      const cargo = p.hold ? holdCargo : surfaces.kraft;
+      for (const z of [-.42, 0, .42]) {
+        const block = MeshBuilder.CreateBox(`${p.id}-runner`, { width: 1.05, height: .12, depth: .1 }, scene);
+        block.parent = root; block.position.set(0, .06, z); block.material = surfaces.wood;
+      }
+      for(let i=0;i<5;i++) {const slat=MeshBuilder.CreateBox(`${p.id}-slat-${i}`,{width:.18,height:.06,depth:1},scene);slat.parent=root;slat.position.set(-.44+i*.22,.14,0);slat.material=surfaces.wood;}
       const box=MeshBuilder.CreateBox(`${p.id}-cargo`,{width:.9,height:.65,depth:.8},scene);box.parent=root;box.position.y=.5;box.material=cargo;box.checkCollisions=true;
       const label=MeshBuilder.CreatePlane(`${p.id}-label`,{width:.9,height:.4,sideOrientation:2},scene);label.parent=root;label.position.set(0,.65,.411);label.rotation.y=Math.PI;
       const tex=new DynamicTexture(`${p.id}-text`,{width:512,height:256},scene,false);const ctx=tex.getContext();ctx.fillStyle='#ffffff';ctx.fillRect(0,0,512,256);ctx.fillStyle='#172554';ctx.font='bold 44px sans-serif';ctx.fillText(p.sku,24,65);ctx.font='32px sans-serif';ctx.fillText(`${p.qty} ${p.hold?'HỎNG':'ĐẠT'} → ${p.destination}`,24,125);ctx.font='24px sans-serif';ctx.fillText('E: Quét nhãn pallet',24,180);tex.update();
@@ -82,6 +109,8 @@ export class ForkliftController {
     const t=this.state().transport;if(!t)return;
     const v=t.vehicle,dt=Math.min(this.scene.getEngine().getDeltaTime()/1000,.05);
     if(this.paused())this.clearInput();
+    const previousX = v.x;
+    const previousZ = v.z;
     if(v.occupied&&!this.paused()){
       const forward=Number(this.keys.has('KeyW')||this.keys.has('ArrowUp'))-Number(this.keys.has('KeyS')||this.keys.has('ArrowDown')) || this.touch.forward;
       const steer=Number(this.keys.has('KeyA')||this.keys.has('ArrowLeft'))-Number(this.keys.has('KeyD')||this.keys.has('ArrowRight')) || this.touch.steer;
@@ -95,9 +124,19 @@ export class ForkliftController {
     }
     if(v.occupied!==this.wasDriving){this.player.setDriving(v.occupied);if(!v.occupied&&this.lastExit)this.player.camera.position.copyFrom(this.lastExit);this.wasDriving=v.occupied;}
     this.root.position.set(v.x,0,v.z);this.root.rotation.y=v.yaw;
-    for(const m of this.root.getChildMeshes()){m.checkCollisions=!v.occupied;if(m.name==='forklift-fork')m.position.y=v.forkHeight;if(m.name==='forklift-carriage')m.position.y=v.forkHeight+.22;}
-    if(v.occupied){this.player.camera.position.set(v.x,1.65,v.z);this.player.camera.rotation.set(.08,v.yaw+Math.PI,0);this.player.camera.cameraDirection.setAll(0);this.player.camera.cameraRotation.setAll(0);}
+    this.hull.checkCollisions = !v.occupied;
+    this.forks.forEach(fork => { fork.position.y = v.forkHeight; });
+    this.carriage.position.y = v.forkHeight + .22;
+    const travel = -(v.x - previousX) * Math.sin(v.yaw) - (v.z - previousZ) * Math.cos(v.yaw);
+    this.velocity = dt > 0 ? Math.abs(travel) / dt : 0;
+    this.wheelRotation = (this.wheelRotation + travel / FORKLIFT_TIRE_RADIUS) % (2 * Math.PI);
+    if (travel !== 0) {
+      const spin = this.wheelAxle.multiply(Quaternion.RotationAxis(Axis.Y, this.wheelRotation));
+      for (const wheel of this.wheels) wheel.rotationQuaternion = spin;
+    }
+    if(v.occupied) this.player.followForklift(v.x, v.z, v.yaw, dt);
     for(const p of PALLETS){const mesh=this.pallets.get(p.id)!;const pos=t.pallets[p.id].location==='stored'?DROP_BAYS[p.destination]:t.pallets[p.id].location==='forklift'?forkTip(v):p;mesh.position.set(pos.x,t.pallets[p.id].location==='forklift'?v.forkHeight-.18:0,pos.z);mesh.rotation.y=t.pallets[p.id].location==='forklift'?v.yaw:0;for(const child of mesh.getChildMeshes())child.checkCollisions=child.name.endsWith('-cargo')&&t.pallets[p.id].location!=='forklift';}
   };
+  getSpeed() { return this.velocity; }
   dispose(){window.removeEventListener('keydown',this.down);window.removeEventListener('keyup',this.up);window.removeEventListener('blur',this.blur);this.scene.onBeforeRenderObservable.removeCallback(this.frame);}
 }

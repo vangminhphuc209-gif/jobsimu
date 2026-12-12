@@ -1,4 +1,8 @@
-import { FreeCameraMouseInput, Scene, UniversalCamera, Vector3 } from '@babylonjs/core';
+import '@babylonjs/core/Collisions/collisionCoordinator';
+import { FreeCameraMouseInput } from '@babylonjs/core/Cameras/Inputs/freeCameraMouseInput';
+import { Scene } from '@babylonjs/core/scene';
+import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { SPAWN_POINT, WAREHOUSE_DEPTH, WAREHOUSE_WIDTH } from '../world/layoutData';
 import type { PlayerPose } from '../persistence/localSave';
 
@@ -13,6 +17,7 @@ export class PlayerController {
   private scene: Scene;
   private paused = true;
   private driving = false;
+  private snapDriveView = true;
   private lookKeys = new Set<string>();
   private keyDown = (e: KeyboardEvent) => { if (!this.paused && !this.driving) this.lookKeys.add(e.code); };
   private keyUp = (e: KeyboardEvent) => this.lookKeys.delete(e.code);
@@ -46,11 +51,8 @@ export class PlayerController {
     // Babylon subtracts ellipsoid.y before adding offset: 1.65 - .85 + .05 - .85 = 0.
     this.camera.ellipsoidOffset = new Vector3(0, 0.05, 0);
 
-    // WASD + Arrow keys
-    this.camera.keysUp = [87, 38];
-    this.camera.keysDown = [83, 40];
-    this.camera.keysLeft = [65, 37];
-    this.camera.keysRight = [68, 39];
+    // One time-based walking input for keys and touch.
+    this.camera.inputs.removeByType('FreeCameraKeyboardMoveInput');
 
     this.camera.inputs.removeByType('FreeCameraTouchInput');
     const mouse = this.camera.inputs.attached.mouse;
@@ -72,16 +74,15 @@ export class PlayerController {
     const dt = Math.min(this.scene.getEngine().getDeltaTime()/1000, .1);
     this.camera.rotation.y += (Number(this.lookKeys.has('KeyC')) - Number(this.lookKeys.has('KeyQ'))) * dt * 1.6;
     this.camera.rotation.x = Math.max(-1.25, Math.min(1.25, this.camera.rotation.x + (Number(this.lookKeys.has('KeyK')) - Number(this.lookKeys.has('KeyI'))) * dt));
-    // Mobile virtual joystick movement
-    if (Math.abs(this.mobileMove.x) > 0.05 || Math.abs(this.mobileMove.y) > 0.05) {
-      const forward = this.camera.getDirection(Vector3.Forward());
-      forward.y = 0;
-      forward.normalize();
-      const right = this.camera.getDirection(Vector3.Right());
-      right.y = 0;
-      right.normalize();
-      const move = forward.scale(-this.mobileMove.y * 0.09).add(right.scale(this.mobileMove.x * 0.09));
-      this.camera.cameraDirection.addInPlace(move);
+    const key = (...codes: string[]) => Number(codes.some(code => this.lookKeys.has(code)));
+    const lateral = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') || this.mobileMove.x;
+    const longitudinal = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') || -this.mobileMove.y;
+    const magnitude = Math.hypot(lateral, longitudinal);
+    if (magnitude > .05) {
+      const yaw = this.camera.rotation.y;
+      const speed = 2.75 * dt * (1 - this.camera.inertia) / Math.max(1, magnitude);
+      this.camera.cameraDirection.x += (Math.cos(yaw) * lateral + Math.sin(yaw) * longitudinal) * speed;
+      this.camera.cameraDirection.z += (Math.cos(yaw) * longitudinal - Math.sin(yaw) * lateral) * speed;
     }
 
     // Clamp to warehouse safety bounds & prevent falling out of world
@@ -109,9 +110,22 @@ export class PlayerController {
 
   setDriving(driving: boolean): void {
     this.driving = driving;
+    this.snapDriveView = true;
     this.camera.applyGravity = !driving;
     this.camera.checkCollisions = !driving;
     this.setPaused(this.paused);
+  }
+
+  followForklift(x: number, z: number, yaw: number, dt: number): void {
+    const amount = this.snapDriveView || this.settings.reducedMotion ? 1 : 1 - Math.exp(-dt * 18);
+    const pose = this.camera.position;
+    pose.set(pose.x + (x - pose.x) * amount, 1.65, pose.z + (z - pose.z) * amount);
+    const target = yaw + Math.PI;
+    const delta = target - this.camera.rotation.y;
+    this.camera.rotation.set(.08, this.snapDriveView ? target : this.camera.rotation.y + Math.atan2(Math.sin(delta), Math.cos(delta)) * amount, 0);
+    this.camera.cameraDirection.setAll(0);
+    this.camera.cameraRotation.setAll(0);
+    this.snapDriveView = false;
   }
 
   requestPointerLock(): void {

@@ -2,9 +2,11 @@ import { equipmentProgress } from './domain/equipment';
 import { ForkliftController } from './engine/forkliftController';
 import { renderEquipmentModal } from './ui/equipmentModal';
 import { EquipmentId } from './domain/equipment';
-import { buildMissionScore } from './domain/missionScore';
 import './styles/app.css';
-import { Color4, Engine, Scene } from '@babylonjs/core';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { Scene } from '@babylonjs/core/scene';
+import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import { AudioManager } from './core/AudioManager';
 import { buildCareerReport } from './domain/assessment';
 import { createInitialGameState } from './domain/scenarioData';
@@ -21,6 +23,7 @@ import { renderPreSurveyModal, renderReflectionModal, renderReportModal } from '
 import { renderWmsContent, WmsTab } from './ui/wmsModal';
 import { InteractableMetadata } from './world/layoutData';
 import { buildWarehouseWorld } from './world/warehouseBuilder';
+import { resolveWarehouseQuality, WAREHOUSE_QUALITY } from './world/warehouseQuality';
 
 function isTouchDevice(): boolean {
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -79,19 +82,28 @@ async function bootstrap(): Promise<void> {
   let hintLevel = 1;
   let currentTarget: InteractableMetadata | null = null;
   const qualityParam = new URLSearchParams(location.search).get('quality');
-  const lowQuality = qualityParam === 'low' || (qualityParam === null && touchDevice);
+  const quality = resolveWarehouseQuality(qualityParam, touchDevice);
+  const preset = WAREHOUSE_QUALITY[quality];
 
   // Account lookup and GLB loading are independent network operations.
   const accountPromise = api.identify();
 
-  const engine = new Engine(canvas, !lowQuality, { preserveDrawingBuffer: false, stencil: true });
-  engine.setHardwareScalingLevel(lowQuality ? 2 : 1);
+  const engine = new Engine(canvas, quality === 'high', { preserveDrawingBuffer: false, stencil: true });
+  engine.setHardwareScalingLevel(preset.renderScale);
   const scene = new Scene(engine);
+  scene.skipPointerMovePicking = true;
   scene.clearColor = new Color4(.19, .23, .25, 1);
 
   const player = new PlayerController(scene, canvas);
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-  player.applySettings({reducedMotion: motionPreference.matches});
+  let reducedMotion = motionPreference.matches;
+  let sensitivity = 1;
+  let volume = .45;
+  player.applySettings({ reducedMotion });
+  motionPreference.addEventListener('change', event => {
+    reducedMotion = event.matches;
+    player.applySettings({ reducedMotion });
+  });
   player.setPaused(true);
 
   const showToast = (msg: string, kind: 'info' | 'ok' | 'err' = 'info'): void => {
@@ -102,9 +114,9 @@ async function bootstrap(): Promise<void> {
     setTimeout(() => el.remove(), 3600);
   };
 
-  const world = await buildWarehouseWorld(scene, lowQuality);
-  const conveyor = { inspected: new Map<SkuId, number>(), move: (lane: Parameters<typeof world.moveParcel>[0]) => {
-    if (!motionPreference.matches) world.moveParcel(lane);
+  const world = await buildWarehouseWorld(scene, quality);
+  const conveyor = { inspected: new Map<SkuId, number>(), move: (lane: Parameters<typeof world.conveyor.move>[0]) => {
+    if (!reducedMotion) world.conveyor.move(lane);
   } };
   setLoadingStatus('Đang tìm ca đã lưu…');
   setSaveAccount(await accountPromise);
@@ -149,7 +161,9 @@ async function bootstrap(): Promise<void> {
 
   const updateHud = (): void => {
     const m = getMissionDisplay(state, touchDevice);
-    document.getElementById('hud-step')!.textContent = `${m.stepLabel} · Điểm nhiệm vụ: ${buildMissionScore(state).total}/100`;
+    document.getElementById('hud-step')!.textContent = m.stepLabel;
+    document.getElementById('hud-completion')!.textContent = `${m.progressPercent}%`;
+    world.stations.sync(state);
     document.getElementById('hud-title')!.textContent = m.title;
     document.getElementById('hud-desc')!.textContent = m.instruction;
     const progress = document.getElementById('hud-progress')!;
@@ -186,6 +200,10 @@ async function bootstrap(): Promise<void> {
     state = res.state;
     if (state.phase !== prevPhase) hintLevel = 1;
     if (res.accepted) {
+      if (!reducedMotion) {
+        if (action.type === 'PACK_ORDER') world.stations.pack();
+        if (action.type === 'DISPATCH_ORDER') world.stations.ship(action.orderId);
+      }
       audio.play(state.phase !== prevPhase ? 'complete' : 'scan');
       showToast(res.message, 'ok');
       if (res.event) {
@@ -219,7 +237,7 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const forklift = new ForkliftController(scene, player, () => state, () => activeModal !== 'none', dispatch, showToast);
+  const forklift = new ForkliftController(scene, player, () => state, () => activeModal !== 'none', dispatch, showToast, world.surfaces);
 
   const renderWms = (keepScroll = false): void => {
     const scrollTop = keepScroll ? modalBackdrop.querySelector('.modal-body')?.scrollTop ?? 0 : 0;
@@ -333,18 +351,27 @@ async function bootstrap(): Promise<void> {
         <div class="modal-head"><h2>Tạm dừng & Cài đặt</h2><button class="btn" id="p-resume">Tiếp tục</button></div>
         <div class="modal-body">
           <div class="card-box">
-            <label for="p-volume">Âm lượng</label><input id="p-volume" type="range" min="0" max="1" step="0.05" value="0.45">
-            <label style="display:block;margin-bottom:6px;">Độ nhạy chuột: <b id="sens-val">1.0</b></label>
-            <input type="range" id="p-sens" min="0.5" max="2.0" step="0.1" value="1.0" />
+            <label for="p-volume">Âm lượng</label><input id="p-volume" type="range" min="0" max="1" step="0.05" value="${volume}">
+            <label for="p-sens" style="display:block;margin-bottom:6px;">Độ nhạy chuột <b id="sens-val">${sensitivity.toFixed(1)}</b></label>
+            <input type="range" id="p-sens" min="0.5" max="2.0" step="0.1" value="${sensitivity}" />
           </div>
           <div class="card-box">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="p-reduced" /> Giảm chuyển động camera (Reduced Motion)
+              <input type="checkbox" id="p-reduced" ${reducedMotion ? 'checked' : ''} /> Giảm chuyển động camera và thiết bị
             </label>
           </div>
+          <div class="card-box graphics-settings">
+            <label for="p-quality-select">Chất lượng đồ họa</label>
+            <select id="p-quality-select">
+              <option value="low" ${quality === 'low' ? 'selected' : ''}>Thấp · Tiết kiệm</option>
+              <option value="medium" ${quality === 'medium' ? 'selected' : ''}>Trung bình · Cân bằng</option>
+              <option value="high" ${quality === 'high' ? 'selected' : ''}>Cao · Bóng và phản chiếu chi tiết</option>
+            </select>
+            <button class="btn" id="p-quality" disabled>Áp dụng và tải lại</button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn" id="p-reset-pos">Về vị trí xuất phát (Nếu bị kẹt)</button>
-            <button class="btn" id="p-quality">Đổi chất lượng: ${lowQuality ? 'Tiết kiệm' : 'Tiêu chuẩn'}</button><button class="btn" id="p-restart">Chơi lại từ đầu</button>
+            <button class="btn" id="p-reset-pos">Về vị trí xuất phát</button>
+            <button class="btn" id="p-restart">Chơi lại từ đầu</button>
             ${state.phase === 'completed' ? `<button class="btn btn-primary" id="p-report">Xem báo cáo</button>` : ''}
           </div>
         </div>
@@ -353,24 +380,37 @@ async function bootstrap(): Promise<void> {
         </div>
       </div>
     `;
-    modalBackdrop.querySelector('#p-quality')?.addEventListener('click', () => {
+    const qualitySelect = modalBackdrop.querySelector<HTMLSelectElement>('#p-quality-select')!;
+    const applyQuality = modalBackdrop.querySelector<HTMLButtonElement>('#p-quality')!;
+    qualitySelect.addEventListener('change', () => { applyQuality.disabled = qualitySelect.value === quality; });
+    applyQuality.addEventListener('click', () => {
       if (!persist()) {
         showToast('Không lưu được tiến độ. Hãy thử lại trước khi tải lại kho.', 'err');
         return;
       }
       const url = new URL(location.href);
-      url.searchParams.set('quality', lowQuality ? 'standard' : 'low');
+      url.searchParams.set('quality', qualitySelect.value);
       location.assign(url.href);
     });
-    modalBackdrop.querySelector<HTMLInputElement>('#p-volume')?.addEventListener('input', (event) => audio.setVolume(Number((event.target as HTMLInputElement).value)));
+    modalBackdrop.querySelector<HTMLInputElement>('#p-volume')?.addEventListener('input', event => {
+      volume = Number((event.target as HTMLInputElement).value);
+      audio.setVolume(volume);
+    });
     const sensEl = modalBackdrop.querySelector('#p-sens') as HTMLInputElement;
     sensEl.addEventListener('input', () => {
-      const val = Number(sensEl.value);
-      modalBackdrop.querySelector('#sens-val')!.textContent = val.toFixed(1);
-      player.applySettings({ sensitivity: val });
+      sensitivity = Number(sensEl.value);
+      modalBackdrop.querySelector('#sens-val')!.textContent = sensitivity.toFixed(1);
+      player.applySettings({ sensitivity });
     });
     const redEl = modalBackdrop.querySelector('#p-reduced') as HTMLInputElement;
-    redEl.addEventListener('change', () => player.applySettings({ reducedMotion: redEl.checked }));
+    redEl.addEventListener('change', () => {
+      reducedMotion = redEl.checked;
+      player.applySettings({ reducedMotion });
+      if (reducedMotion) {
+        world.conveyor.clear();
+        world.stations.reset();
+      }
+    });
     modalBackdrop.querySelector('#p-reset-pos')?.addEventListener('click', () => {
       if (state.transport?.vehicle.occupied && !forklift.exit()) return;
       player.resetPosition();
@@ -447,6 +487,8 @@ async function bootstrap(): Promise<void> {
     if (restarting) return;
     restarting = true;
     conveyor.inspected.clear();
+    world.conveyor.clear();
+    world.stations.reset();
     state = createInitialGameState();
     previousSessionId = null;
     hintLevel = 1;
@@ -676,12 +718,20 @@ async function bootstrap(): Promise<void> {
   }
   let wasDriving = false;
   let lastInteractLabel = '';
+  let nextStatsAt = 0;
+  const stats = import.meta.env.DEV && new URLSearchParams(location.search).has('stats')
+    ? new SceneInstrumentation(scene) : null;
+  const statsOutput = document.getElementById('hud-debug-fps')!;
+  statsOutput.hidden = !stats;
   engine.runRenderLoop(() => {
     const driving = !!state.transport?.vehicle.occupied;
     if (driving !== wasDriving) {
       wasDriving = driving;
       resetTouchInput();
       document.body.classList.toggle('driving', driving);
+      document.getElementById('hud-controls')!.innerHTML = driving
+        ? '<kbd>WASD</kbd> Lái <kbd>R</kbd><kbd>F</kbd> Nâng hạ <kbd>G</kbd> Nhận / đặt'
+        : '<kbd>WASD</kbd> Di chuyển <kbd>Chuột</kbd> Nhìn quanh <kbd>E</kbd> Tương tác';
       document.getElementById('mobile-interact-btn')!.textContent = driving ? 'Rời xe' : 'Tương tác';
     }
     if (activeModal === 'none') {
@@ -699,13 +749,23 @@ async function bootstrap(): Promise<void> {
     } else {
       interactPrompt.classList.remove('visible');
     }
+    const stationVisible = activeModal === 'none' && !document.hidden;
+    world.stations.suspend(!stationVisible);
+    world.conveyor.suspend(document.hidden || (activeModal !== 'none' && activeModal !== 'wms'));
     scene.render();
+    audio.updateWarehouse(stationVisible, driving, forklift.getSpeed(),
+      world.conveyor.active() || world.stations.active());
+    if (stats && performance.now() >= nextStatsAt) {
+      statsOutput.textContent = `${Math.round(engine.getFps())} FPS · ${Math.round(scene.getActiveIndices() / 3)} tam giác · ${stats.drawCallsCounter.current} lệnh vẽ`;
+      nextStatsAt = performance.now() + 1000;
+    }
   });
 
   window.addEventListener('resize', () => engine.resize());
   const checkpoint = () => {
     resetTouchInput();
     persist();
+    audio.suspend();
     if (activeModal === 'none') openPauseModal();
   };
   document.addEventListener('visibilitychange', () => {
@@ -715,7 +775,12 @@ async function bootstrap(): Promise<void> {
     checkpoint();
     if (!event.persisted) {
       focusModal.disconnect();
+      forklift.dispose();
+      player.dispose();
+      audio.suspend();
+      stats?.dispose();
       world.dispose();
+      scene.dispose();
       engine.dispose();
     }
   });

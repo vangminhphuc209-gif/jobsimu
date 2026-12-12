@@ -13,14 +13,17 @@
     <span class="hud-phase-badge" id="hud-step">Đang tải…</span>
     <h1 class="hud-mission-title" id="hud-title">Hành trình của một đơn hàng</h1>
     <p class="hud-mission-desc" id="hud-desc">Đang tải mô hình kho hàng…</p>
-    <div class="hud-progress-bar" role="progressbar" aria-label="Tiến độ nhiệm vụ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="hud-progress-fill" id="hud-progress" style="width:0%"></div></div>
   </div>
 
+  <aside class="hud-shift" aria-label="Ca vận hành">
+    <div class="hud-shift-status"><span>Tiến độ ca</span><b id="hud-completion">0%</b></div>
+    <div class="hud-progress-bar" role="progressbar" aria-label="Tiến độ ca" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="hud-progress-fill" id="hud-progress"></div></div>
+  </aside>
   <div class="hud-top-right">
     <button class="hud-btn hud-btn-primary" id="btn-wms">WMS (M)</button>
     <button class="hud-btn" id="btn-hint">Gợi ý</button>
     <button class="hud-btn" id="btn-mute">Âm thanh</button>
-    <button class="hud-btn" id="btn-pause">Tạm dừng (Esc)</button>
+    <button class="hud-btn" id="btn-pause">Cài đặt (Esc)</button>
   </div>
 
   <button id="interact-prompt" type="button">
@@ -28,6 +31,10 @@
     <span id="interact-label">Tương tác</span>
   </button>
 
+  <div id="hud-controls" class="hud-controls" aria-label="Điều khiển">
+    <kbd>WASD</kbd> Di chuyển <kbd>Chuột</kbd> Nhìn quanh <kbd>E</kbd> Tương tác
+  </div>
+  <output id="hud-debug-fps" class="hud-debug" hidden></output>
   <div class="hud-sync-pill" id="sync-status" role="status">Đang kiểm tra ca đã lưu…</div>
   <div id="toast-box" aria-live="polite"></div>
 

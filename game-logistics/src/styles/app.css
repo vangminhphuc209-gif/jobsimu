@@ -348,3 +348,104 @@ body:has(.modal-backdrop.open) :is(.hud-top-right, .mobile-controls, #interact-p
 @media (prefers-reduced-motion: reduce) {
   .hud-progress-fill { transition: none; }
 }
+
+/* Shift panel and controls use solid surfaces for consistent contrast over the 3D scene. */
+.hud-top-left, .hud-shift, .hud-controls {
+  border: 1px solid #4d6869;
+  border-radius: 6px;
+  background: var(--hud-panel);
+  color: var(--hud-text);
+}
+.hud-top-left { border-inline-start: 3px solid var(--hud-amber); }
+.hud-mission-title { font-size: clamp(1rem, 1.55vw, 1.25rem); }
+.hud-shift {
+  position: fixed;
+  z-index: 20;
+  top: 12px;
+  right: 12px;
+  width: 12.25rem;
+  padding: .55rem .75rem;
+}
+.hud-shift-status {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-block-end: .32rem;
+  font-size: var(--hud-caption);
+  font-variant-numeric: tabular-nums;
+}
+.hud-shift-status b { color: var(--hud-accent); }
+.hud-progress-bar { height: .33rem; }
+.hud-progress-fill { width: 0; }
+.hud-top-right { top: 73px; }
+.hud-controls {
+  position: fixed;
+  z-index: 19;
+  inset: auto auto 12px 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .38rem;
+  padding: .42rem .64rem;
+  font-size: .8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.hud-controls kbd {
+  border-radius: 3px;
+  padding: .13rem .31rem;
+  background: var(--hud-amber);
+  color: var(--hud-key-ink);
+  font: 700 .75rem system-ui, sans-serif;
+}
+.hud-debug {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  padding: .4rem;
+  background: var(--hud-panel);
+  color: var(--hud-text);
+  font-size: .75rem;
+  pointer-events: none;
+}
+.graphics-settings { display: grid; gap: .5rem; }
+.graphics-settings select { min-height: 44px; }
+:is(.hud-btn, #interact-prompt):active { background: #31524e; color: var(--hud-text); }
+:is(.hud-btn, .modal-card .btn):disabled { color: #a5b7b3; background: #253538; cursor: default; }
+#interact-prompt { min-height: 44px; max-width: min(32rem, calc(100% - 20px)); }
+#interact-prompt:hover { border-color: var(--hud-amber); }
+.toast.err { color: #ffe1da; }
+.toast.ok { color: #e8fff2; }
+body:has(.modal-backdrop.open) .hud-controls, .touch-device .hud-controls { display: none; }
+
+@media (max-width: 768px) {
+  .hud-top-left {
+    inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left));
+    max-inline-size: none;
+  }
+  .hud-shift {
+    top: auto;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(4px + env(safe-area-inset-bottom));
+    width: 7.3rem;
+    padding: .25rem .4rem;
+  }
+  .hud-shift-status { font-size: .72rem; }
+  .hud-sync-pill, .touch-device .hud-sync-pill {
+    max-width: calc(100% - 8.65rem);
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .hud-top-right { top: auto; }
+  .hud-controls { display: none; }
+  .hud-debug { bottom: auto; top: 28%; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .touch-device .hud-top-left { right: auto; max-width: min(22rem, 56vw); }
+}
+.pack-checklist { display: grid; justify-items: start; gap: .42rem; }
+.pack-checklist p { margin: .15rem 0; }
+.pack-checklist select { min-height: 44px; max-width: 100%; }
+.packing-readout { color: var(--hud-label); }
+.packing-readout:empty { display: none; }

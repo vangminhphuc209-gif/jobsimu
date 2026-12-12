@@ -80,3 +80,9 @@
 - HUD thêm keycap E bề mặt sáng, bảng tối tương phản, progress có tên, phím M mở WMS, và giữ Tab làm phím tắt khi đang khóa con trỏ. Modal giữ vòng focus. Báo cáo có số đếm đạt/cách ly và hoạt động phản tư về đường đi của một kiện lỗi.
 - Tài nguyên do mã sinh ở runtime được ghi trong phần proceduralAssets. Trình xác thực trên bản làm việc riêng báo 24 tài nguyên hiện có, 0 lỗi, 1.570,5 KiB. Không thêm tệp GLB, texture tải qua mạng hay âm thanh bên thứ ba.
 - Đã chạy TypeScript check, 25 kiểm thử Vitest và build local. Vite báo chunk Babylon chính vượt 500 kB. NullEngine kiểm tra cấu trúc băng chuyền, va chạm và chia sẻ material. Kiểm tra hiển thị, cảm giác điều khiển và FPS trên thiết bị học sinh chưa thực hiện.
+
+## 2026-12-12 — Kho Logistics theo thiết kế công nghiệp
+
+- Dựng lại cửa dock, sân xe, kệ pallet, trạm nhập và phân luồng, bàn in nhãn và tập kết. Kiện và thiết bị diễn hoạt theo thao tác được xác nhận trong ca.
+- Bổ sung PBR, bóng tiếp xúc, HDR cho High, âm thanh máy, HUD tương phản và ba preset đồ họa. Bản build giảm từ 7,14 MB xuống 4,59 MB sau khi giới hạn các import Babylon.js.
+- [Thiết kế, manifest và kịch bản kiểm thử thủ công](LOGISTICS_INDUSTRIAL_WAREHOUSE.md). Nghiệm thu trực quan, FPS thiết bị và triển khai production đang chờ.

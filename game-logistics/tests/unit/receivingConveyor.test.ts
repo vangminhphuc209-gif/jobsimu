@@ -3,6 +3,7 @@ import { NullEngine, Scene } from '@babylonjs/core';
 import { confirmReceivingConveyor, receivingUnit, routeReceivingUnit } from '../../src/domain/receivingConveyor';
 import { createInitialGameState } from '../../src/domain/scenarioData';
 import { reduceSession } from '../../src/domain/sessionReducer';
+import { industrialSurfaces } from '../../src/world/industrialMaterials';
 import { buildReceivingConveyor } from '../../src/world/receivingConveyorBuilder';
 
 describe('receiving conveyor', () => {
@@ -43,13 +44,13 @@ describe('receiving conveyor', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     try {
-      const conveyor = buildReceivingConveyor(scene);
+      const conveyor = buildReceivingConveyor(scene, industrialSurfaces(scene, false));
       const deck = scene.getMeshByName('conveyor-deck')!;
       expect(deck.metadata.locationId).toBe('IN-01');
-      expect(deck.checkCollisions && deck.isPickable).toBe(true);
-      expect(scene.meshes.filter(m => m.name.startsWith('conveyor-roller-'))).toHaveLength(14);
-      expect(scene.getMeshByName('conveyor-parcel')?.isEnabled()).toBe(false);
-      expect(scene.materials.filter(m => m.name.startsWith('conveyor-'))).toHaveLength(3);
+      expect(deck.checkCollisions && !deck.isVisible).toBe(true);
+      expect(scene.meshes.filter(m => m.name.startsWith('conveyor-roller-'))).toHaveLength(18);
+      expect(scene.getMeshByName('receiving-case-box')?.isEnabled()).toBe(false);
+      expect(scene.getMeshByName('sorter-diverter-blade')).toBeTruthy();
       conveyor.move('hold');
       conveyor.dispose();
     } finally {

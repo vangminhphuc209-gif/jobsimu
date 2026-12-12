@@ -3,30 +3,55 @@
   "generatedAt": "2026-12-01T08:49:09.642Z",
   "totalFiles": 24,
   "totalBytes": 1608152,
+  "industrialMediaManifest": "assets/manifests/industrial-media.json",
   "proceduralAssets": [
     {
       "id": "inbound-conveyor",
-      "name": "Băng chuyền IN-01",
+      "name": "Máy quét và băng chia luồng IN-01",
       "source": "src/world/receivingConveyorBuilder.ts",
-      "rights": "Tài nguyên do mã JobSimu tạo tại runtime; không có đầu vào tài nguyên bên thứ ba.",
+      "rights": "LicenseRef-JobSimu-Original",
       "format": "Babylon.js geometry",
       "runtimeFileBytes": 0,
-      "geometry": "Khung, 14 con lăn từ một mesh gốc, và một kiện tái sử dụng",
-      "texture": "Không dùng texture",
+      "geometry": "Khung có máy quét, 18 con lăn từ một mesh gốc, hai máng, cánh gạt và một kiện tái sử dụng",
+      "texture": "Thép, kraft, tem và bóng tiếp xúc dùng chung",
       "usage": "Kiểm đếm và phân luồng lưu kho hoặc cách ly",
-      "optimization": "InstancedMesh và một kiện hiển thị mỗi lượt"
+      "optimization": "InstancedMesh, cụm hình tĩnh theo vật liệu và một kiện hiển thị mỗi lượt"
     },
     {
-      "id": "floor-industrial",
-      "name": "Sàn bê tông và vạch đi bộ",
-      "source": "src/world/warehouseBuilder.ts",
-      "rights": "Tài nguyên do mã JobSimu tạo tại runtime; không có đầu vào tài nguyên bên thứ ba.",
-      "format": "Babylon.js geometry / DynamicTexture",
+      "id": "shell-industrial",
+      "name": "Nhà kho, sân xe và vạch sàn",
+      "source": "src/world/warehouseShell.ts",
+      "rights": "LicenseRef-JobSimu-Original",
+      "format": "Babylon.js geometry",
       "runtimeFileBytes": 0,
-      "geometry": "6 tấm sàn theo khu và 3 dải vạch lối đi",
-      "texture": "1 texture procedural 128×128 dùng chung ở chế độ tiêu chuẩn",
-      "usage": "Định vị khu và phân luồng trong kho",
-      "optimization": "Tái sử dụng texture; chế độ nhẹ bỏ texture và shadow map"
+      "geometry": "Kết cấu mái, dock, gờ chắn, xe tải, vách, đèn, thông gió và vạch phân luồng",
+      "texture": "Bê tông, ánh sáng môi trường, decal và bóng tiếp xúc từ manifest media",
+      "usage": "Định vị trạm, phân luồng và phân cách sân xe",
+      "optimization": "Gộp theo cụm vật liệu, collider riêng, ma trận cố định và giằng mái theo preset"
+    },
+    {
+      "id": "rack-and-workstations",
+      "name": "Kệ pallet, đóng gói, tập kết và bàn giao",
+      "source": "src/world/workstations.ts",
+      "rights": "LicenseRef-JobSimu-Original",
+      "format": "Babylon.js geometry",
+      "runtimeFileBytes": 0,
+      "geometry": "Khung giằng, kệ, pallet, carton, máy in, cân, máy dán thùng và bàn con lăn",
+      "texture": "PBR và barcode dùng chung",
+      "usage": "Lấy hàng, đóng gói, in nhãn, tập kết và bàn giao",
+      "optimization": "Hình tĩnh gộp theo cụm, tái sử dụng kiện chuyển động và logic hiển thị theo trạng thái đơn"
+    },
+    {
+      "id": "warehouse-vehicles",
+      "name": "Xe nâng và xe kéo pallet",
+      "source": "src/world/equipmentBuilder.ts",
+      "rights": "LicenseRef-JobSimu-Original",
+      "format": "Babylon.js geometry",
+      "runtimeFileBytes": 0,
+      "geometry": "Thân xe, trụ nâng, càng, khung ca-bin, bánh, đầu nối và rơ-moóc",
+      "texture": "Thép, cao su, gỗ và kraft",
+      "usage": "Kiểm tra thiết bị và chuyển pallet",
+      "optimization": "Gộp chi tiết tĩnh, dùng riêng khớp bánh và càng, hull đơn giản"
     }
   ],
   "entries": [

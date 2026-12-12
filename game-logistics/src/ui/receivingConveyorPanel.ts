@@ -47,7 +47,7 @@ export function mountReceivingConveyor(
     const inspected = workbench.inspected.get(sku) ?? 0;
     const unit = receivingUnit(state, sku, inspected);
     if (!unit) return;
-    count.textContent = `Đã phân luồng ${inspected}/${unit.total}`;
+    count.textContent = `Đã phân luồng ${inspected}/${unit.total} · Chứng từ ${state.receivingManifest[sku].expectedQty}`;
     condition.textContent = unit.done ? 'Đã kiểm hết lô' : unit.damaged ? 'Kiện trước mặt: góc thùng móp' : 'Kiện trước mặt: thùng và tem nguyên vẹn';
     condition.dataset.condition = unit.done ? 'done' : unit.damaged ? 'damaged' : 'intact';
     confirm.disabled = !unit.done;

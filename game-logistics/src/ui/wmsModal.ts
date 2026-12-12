@@ -1,12 +1,19 @@
 import { mountReceivingConveyor } from './receivingConveyorPanel';
 import type { ConveyorWorkbench } from './receivingConveyorPanel';
 import { getAvailableQty } from '../domain/scenarioData';
+import { packingEstimate } from '../domain/packingWorkbench';
 import { DECISION_CHALLENGES } from '../domain/decisionChallenges';
 import { getMissionDisplay } from './missionGuidance';
 import { canAdvanceFromPhase } from '../domain/sessionReducer';
-import { GameAction, GameState, LocationId, SkuId } from '../domain/types';
+import { GameAction, GameState, LocationId, OrderRecord, SkuId } from '../domain/types';
 
 export type WmsTab = 'overview' | 'receiving' | 'inventory' | 'orders' | 'exception';
+
+const packageName: Record<NonNullable<OrderRecord['packageType']>, string> = {
+  'small-box': 'Thùng nhỏ',
+  'medium-box': 'Thùng vừa',
+  'large-box': 'Thùng lớn',
+};
 
 export function renderWmsContent(
   container: HTMLElement,
@@ -20,14 +27,17 @@ export function renderWmsContent(
 ): void {
   const advanceCheck = canAdvanceFromPhase(state);
 
+  const tabs: [WmsTab, string][] = [
+    ['overview', 'Tổng quan'],
+    ['receiving', 'Nhập & Cất hàng'],
+    ['inventory', 'Tồn kho'],
+    ['orders', 'Đơn hàng'],
+    ['exception', 'Ngoại lệ & Bàn giao'],
+  ];
   const tabsHtml = `
-    <div class="wms-tabs" role="tablist">
-      <button class="wms-tab ${activeTab === 'overview' ? 'active' : ''}" data-tab="overview">Tổng quan</button>
-      <button class="wms-tab ${activeTab === 'receiving' ? 'active' : ''}" data-tab="receiving">Nhập & Cất hàng</button>
-      <button class="wms-tab ${activeTab === 'inventory' ? 'active' : ''}" data-tab="inventory">Tồn kho</button>
-      <button class="wms-tab ${activeTab === 'orders' ? 'active' : ''}" data-tab="orders">Đơn hàng</button>
-      <button class="wms-tab ${activeTab === 'exception' ? 'active' : ''}" data-tab="exception">Ngoại lệ & Bàn giao</button>
-    </div>
+    <nav class="wms-tabs" aria-label="Các mục quản lý kho">
+      ${tabs.map(([id, label]) => `<button class="wms-tab ${activeTab === id ? 'active' : ''}" data-tab="${id}" aria-pressed="${activeTab === id}">${label}</button>`).join('')}
+    </nav>
   `;
 
   let bodyHtml = '';
@@ -159,15 +169,19 @@ export function renderWmsContent(
           if (o.status === 'dispatched') {
             packHtml = `<span class="badge badge-ok">Đã bàn giao tại OUT-01</span>`;
           } else if (o.status === 'packed') {
-            packHtml = `<span class="badge badge-ok">Đã đóng gói (${o.packageType}) · Đã in nhãn</span>`;
+            packHtml = `<span class="badge badge-ok">Đã đóng gói (${o.packageType ? packageName[o.packageType] : 'Đã chọn thùng'}) · Đã in nhãn</span>`;
           } else if (allPicked) {
             packHtml = `
-              <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
-                <select id="pkg-${o.id}" style="width:auto;">
+              <div class="pack-checklist">
+                <p>Đã đối chiếu đủ ${o.items.reduce((total, item) => total + item.qty, 0)} sản phẩm. Chọn thùng đủ chỗ cho hàng và vật liệu chèn, sau đó in nhãn cho đúng đơn.</p>
+                <label for="pkg-${o.id}">Quy cách thùng của ${o.id}</label>
+                <select id="pkg-${o.id}">
                   <option value="small-box">Thùng nhỏ (S)</option>
                   <option value="medium-box" selected>Thùng vừa (M)</option>
                   <option value="large-box">Thùng lớn (L)</option>
                 </select>
+                <button type="button" class="btn btn-weigh" data-order="${o.id}">Đặt lên cân mô phỏng</button>
+                <output class="packing-readout" id="scale-${o.id}" aria-live="polite"></output>
                 <button class="btn btn-success btn-pack" data-order="${o.id}">Đóng gói & In nhãn (PACK-01)</button>
               </div>
             `;
@@ -190,7 +204,10 @@ export function renderWmsContent(
         `;
       })
       .join('');
-    bodyHtml = cards;
+    bodyHtml = `<div class="card-box">
+      <strong>Luồng xử lý đơn</strong>
+      <p>Đối chiếu mã kệ khi lấy hàng. Tại PACK-01, kiểm đủ hàng trước khi chọn thùng và in nhãn. Kiện đã đóng gói xuất hiện tại ô tập kết của đơn.</p>
+    </div>${cards}`;
   } else if (activeTab === 'exception') {
     const so103 = state.orders['SO-103'];
     const so101 = state.orders['SO-101'];
@@ -210,6 +227,15 @@ export function renderWmsContent(
       </div>
       <div class="card-box">
         <strong>2. Bàn giao xuất kho tại OUT-01 (Giai đoạn T6)</strong>
+          <table class="wms-table">
+            <thead><tr><th scope="col">Mã nhãn</th><th scope="col">Nơi nhận</th><th scope="col">Kiện ở ô tập kết</th></tr></thead>
+            <tbody>${[so101, so102].map(order => `<tr>
+              <td>${order.id}</td><td>${order.customerLabel}</td>
+              <td>${order.status === 'dispatched' ? 'Đã bàn giao'
+                : order.status === 'packed' && order.labelPrinted ? 'Đã đóng gói và có nhãn' : 'Chờ đóng gói hoặc in nhãn'}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        <p>Đối chiếu mã nhãn và nơi nhận trước khi xác nhận bàn giao tại bàn con lăn.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
           <button class="btn ${so101.status === 'dispatched' ? '' : 'btn-success'}" id="btn-disp-101" ${so101.status === 'dispatched' ? 'disabled' : ''}>
             ${so101.status === 'dispatched' ? '✅ SO-101 Đã bàn giao' : 'Bàn giao SO-101 tại OUT-01'}
@@ -289,6 +315,25 @@ export function renderWmsContent(
         qty: Number(btn.dataset.qty),
         locationId: btn.dataset.loc as LocationId,
       });
+    });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('.btn-weigh').forEach(button => {
+    const orderId = button.dataset.order!;
+    const packageSelect = container.querySelector<HTMLSelectElement>(`#pkg-${orderId}`)!;
+    const readout = container.querySelector<HTMLOutputElement>(`#scale-${orderId}`)!;
+    button.addEventListener('click', () => {
+      const result = packingEstimate(state.orders[orderId], packageSelect.value as NonNullable<OrderRecord['packageType']>);
+      const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+      const note = {
+        short: 'Thử thùng lớn hơn để có đủ chỗ chèn lót.',
+        spare: 'Còn nhiều khoảng trống. Thử thùng nhỏ hơn hoặc bổ sung chèn lót.',
+        'check-fit': 'Ước lượng đủ thể tích. Hãy kiểm tra cách xếp và chèn lót trước khi đóng thùng.',
+      }[result.volumeFlag];
+      readout.value = `Cân mô phỏng ${format.format(result.grossKg)} kg. Hàng và lớp chèn ước tính ${format.format(result.estimatedFill)} / ${result.boxLitres} lít. ${note}`;
+    });
+    packageSelect.addEventListener('change', () => {
+      if (readout.value) readout.value = 'Đã đổi quy cách thùng. Đặt lại lên cân để kiểm tra.';
     });
   });
 

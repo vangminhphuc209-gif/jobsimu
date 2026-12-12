@@ -1,0 +1,107 @@
+{
+  "author": "JobSimu",
+  "license": "LicenseRef-JobSimu-Original",
+  "licenseNote": "Original project media. Distribution follows the JobSimu project terms.",
+  "source": "game-logistics/scripts/generate-industrial-media.py",
+  "entries": [
+    {
+      "runtimePath": "assets/audio/forklift-motor.ogg",
+      "fileSizeBytes": 12899,
+      "runtimeSha256": "76196c59f88195e296bbb0e79e9a58bbe88025031c4b8944e4fb0db91d867b76",
+      "format": "ogg",
+      "optimization": "22.05 kHz mono Vorbis, loaded on interaction"
+    },
+    {
+      "runtimePath": "assets/audio/roller-motor.ogg",
+      "fileSizeBytes": 13339,
+      "runtimeSha256": "16e04f004ef6239465b5e719888413d394a2db3b93207bc2546e348c54228146",
+      "format": "ogg",
+      "optimization": "22.05 kHz mono Vorbis, loaded on interaction"
+    },
+    {
+      "runtimePath": "assets/audio/warehouse-ambience.ogg",
+      "fileSizeBytes": 22143,
+      "runtimeSha256": "38957825ae8ec6883f9b7c4ced67e0371f925c145a171c9faf3f65657ab668ee",
+      "format": "ogg",
+      "optimization": "22.05 kHz mono Vorbis, loaded on interaction"
+    },
+    {
+      "runtimePath": "assets/textures/carton-label.png",
+      "fileSizeBytes": 1824,
+      "runtimeSha256": "7b49910118da17d0704c351cb077a1160e763728b04b10bb862e2243ed300847",
+      "format": "png",
+      "optimization": "Optimized PNG shared across station meshes"
+    },
+    {
+      "runtimePath": "assets/textures/concrete-base.webp",
+      "fileSizeBytes": 6508,
+      "runtimeSha256": "bbfa58a7f97126358cbc4f5195a1b4f2ae8e382ff6bdfe9aaab8a5a55331ff58",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/concrete-normal.webp",
+      "fileSizeBytes": 24202,
+      "runtimeSha256": "49561d7c52c5d76b1b093cdba405e513688ec59c355cbe3d7fa49dfefd62d813",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/contact.png",
+      "fileSizeBytes": 1228,
+      "runtimeSha256": "c99ad73ddec92bda15e1b77d2aca91c0675d4e021e825101ceac6c8e8c13d0ce",
+      "format": "png",
+      "optimization": "Optimized PNG shared across station meshes"
+    },
+    {
+      "runtimePath": "assets/textures/kraft-base.webp",
+      "fileSizeBytes": 314,
+      "runtimeSha256": "3ac92845e8d29ca53f2fcda36f2d2b1af82de86ff3850eb4a5e0f2e7e3fc72d3",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/kraft-normal.webp",
+      "fileSizeBytes": 11546,
+      "runtimeSha256": "96ea6ffb3ad6c2cc45cbd26ad152682450a3e17d8ea2f6f4529eee6504e46b0b",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/steel-base.webp",
+      "fileSizeBytes": 244,
+      "runtimeSha256": "25ba3856431bbf5da897f374ccccb4f232b70477be01e93ca11022132b01ffd5",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/steel-normal.webp",
+      "fileSizeBytes": 2084,
+      "runtimeSha256": "fdeba054f63ac8ea8b365cbc7db340668352ae9a0d2bcc7e10633f5d2184e25f",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/warehouse-light.hdr",
+      "fileSizeBytes": 33584,
+      "runtimeSha256": "20b9f9340bf60cc0464e65899a1d36c495846bddf5c3bee25c28496b055c752f",
+      "format": "hdr",
+      "optimization": "128×64 RGBE environment, loaded only on High"
+    },
+    {
+      "runtimePath": "assets/textures/wood-base.webp",
+      "fileSizeBytes": 1508,
+      "runtimeSha256": "267ba342c61c1075ab511f1695802c36efe12bc46efa61b332c8d4a413c4171d",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    },
+    {
+      "runtimePath": "assets/textures/wood-normal.webp",
+      "fileSizeBytes": 7518,
+      "runtimeSha256": "d8170d65e03ca28dd7be647d2ab9d70eb7d7c437d7749742f369f8460ad093a4",
+      "format": "webp",
+      "optimization": "256px tileable WebP with mipmaps at runtime"
+    }
+  ],
+  "totalBytes": 138941
+}

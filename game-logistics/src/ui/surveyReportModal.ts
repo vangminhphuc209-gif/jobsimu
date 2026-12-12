@@ -163,9 +163,13 @@ export function renderReportModal(
             ${Object.values(state.receivingManifest).filter(line => line.counted).map(line =>
               `<li>Kiểm đếm ${line.sku}: ${line.actualGood} đạt và ${line.actualDamaged} cần cách ly.</li>`
             ).join('') || '<li>Chưa ghi nhận số đếm nhập hàng.</li>'}
-            <li>Bàn giao đúng nhãn giúp đơn hàng được nhận diện ở chặng vận chuyển tiếp theo.</li>
+            ${state.evidence.some(event => event.type === 'PALLET_DROP') ? '<li>Đã ghi nhận thao tác đặt pallet vào ô sàn. Mã vị trí giúp kho tìm lại đúng lô khi soạn đơn.</li>' : ''}
+            ${Object.values(state.orders).filter(order => order.status === 'dispatched').map(order =>
+              `<li>Đã bàn giao ${escapeHtml(order.id)} đến ${escapeHtml(order.customerLabel)}. Nhãn giúp nhận diện kiện ở chặng vận chuyển tiếp theo.</li>`
+            ).join('')}
           </ul>
           <p>Thử vẽ lại đường đi của một kiện lỗi và đánh dấu bước cần báo sai lệch.</p>
+          <p>Để tìm hiểu sâu hơn, hãy so sánh công việc vận hành kho, kiểm soát tồn kho và điều phối vận tải. Bạn có thể bắt đầu từ các chương trình Logistics và quản lý chuỗi cung ứng hoặc vận tải đa phương thức.</p>
           <a class="btn" href="../../index.php?page=careers&amp;q=logistics">Tìm hiểu nghề Logistics trong JobSimu</a>
         </div>
         <div class="card-box" style="border-left:4px solid #38bdf8;">

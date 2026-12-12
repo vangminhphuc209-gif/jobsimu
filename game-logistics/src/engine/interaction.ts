@@ -1,4 +1,5 @@
-import { Scene } from '@babylonjs/core';
+import '@babylonjs/core/Culling/ray';
+import { Scene } from '@babylonjs/core/scene';
 import { InteractableMetadata } from '../world/layoutData';
 
 export function raycastInteractable(scene: Scene, maxDistance = 2.6): InteractableMetadata | null {
