@@ -9,7 +9,7 @@ import { AudioManager } from './core/AudioManager';
 import { buildCareerReport } from './domain/assessment';
 import { createInitialGameState } from './domain/scenarioData';
 import { reduceSession } from './domain/sessionReducer';
-import { GameAction, GameState } from './domain/types';
+import { GameAction, GameState, SkuId } from './domain/types';
 import { raycastInteractable } from './engine/interaction';
 import { PlayerController } from './engine/playerController';
 import { LogisticsApiClient } from './persistence/apiClient';
@@ -78,7 +78,8 @@ async function bootstrap(): Promise<void> {
   let equipmentId: EquipmentId = 'forklift';
   let hintLevel = 1;
   let currentTarget: InteractableMetadata | null = null;
-  let lowQuality = new URLSearchParams(location.search).get('quality') === 'low';
+  const qualityParam = new URLSearchParams(location.search).get('quality');
+  const lowQuality = qualityParam === 'low' || (qualityParam === null && touchDevice);
 
   // Account lookup and GLB loading are independent network operations.
   const accountPromise = api.identify();
@@ -86,10 +87,11 @@ async function bootstrap(): Promise<void> {
   const engine = new Engine(canvas, !lowQuality, { preserveDrawingBuffer: false, stencil: true });
   engine.setHardwareScalingLevel(lowQuality ? 2 : 1);
   const scene = new Scene(engine);
-  scene.clearColor = new Color4(0.06, 0.09, 0.15, 1);
+  scene.clearColor = new Color4(.19, .23, .25, 1);
 
   const player = new PlayerController(scene, canvas);
-  player.applySettings({reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  player.applySettings({reducedMotion: motionPreference.matches});
   player.setPaused(true);
 
   const showToast = (msg: string, kind: 'info' | 'ok' | 'err' = 'info'): void => {
@@ -100,7 +102,10 @@ async function bootstrap(): Promise<void> {
     setTimeout(() => el.remove(), 3600);
   };
 
-  await buildWarehouseWorld(scene, lowQuality);
+  const world = await buildWarehouseWorld(scene, lowQuality);
+  const conveyor = { inspected: new Map<SkuId, number>(), move: (lane: Parameters<typeof world.moveParcel>[0]) => {
+    if (!motionPreference.matches) world.moveParcel(lane);
+  } };
   setLoadingStatus('Đang tìm ca đã lưu…');
   setSaveAccount(await accountPromise);
   const saved = loadLocalState();
@@ -147,8 +152,17 @@ async function bootstrap(): Promise<void> {
     document.getElementById('hud-step')!.textContent = `${m.stepLabel} · Điểm nhiệm vụ: ${buildMissionScore(state).total}/100`;
     document.getElementById('hud-title')!.textContent = m.title;
     document.getElementById('hud-desc')!.textContent = m.instruction;
-    (document.getElementById('hud-progress') as HTMLElement).style.width = `${m.progressPercent}%`;
+    const progress = document.getElementById('hud-progress')!;
+    progress.style.width = `${m.progressPercent}%`;
+    progress.parentElement?.setAttribute('aria-valuenow', String(m.progressPercent));
   };
+
+  const focusModal = new MutationObserver(() => {
+    if (activeModal === 'none' || modalBackdrop.contains(document.activeElement)) return;
+    const control = modalBackdrop.querySelector<HTMLElement>('button:not([disabled]), a[href], select:not([disabled])');
+    control?.focus({ preventScroll: true });
+  });
+  focusModal.observe(modalBackdrop, { childList: true });
 
   const closeModal = (): void => {
     activeModal = 'none';
@@ -224,7 +238,8 @@ async function bootstrap(): Promise<void> {
       },
       dispatch,
       closeModal,
-      touchDevice
+      touchDevice,
+      conveyor
     );
     const body = modalBackdrop.querySelector('.modal-body');
     if (body) body.scrollTop = scrollTop;
@@ -431,6 +446,7 @@ async function bootstrap(): Promise<void> {
   const restartShift = async () => {
     if (restarting) return;
     restarting = true;
+    conveyor.inspected.clear();
     state = createInitialGameState();
     previousSessionId = null;
     hintLevel = 1;
@@ -495,8 +511,25 @@ async function bootstrap(): Promise<void> {
       }
       return;
     }
-    if (e.key === 'Tab') {
-      if (activeModal === 'none') { e.preventDefault(); openWms(); }
+    if (e.key === 'Tab' && activeModal !== 'none') {
+      const controls = [...modalBackdrop.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea, summary, [tabindex="0"]'
+      )].filter(control => control.getClientRects().length > 0);
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!modalBackdrop.contains(document.activeElement) || (e.shiftKey && document.activeElement === first)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (activeModal === 'none' && (e.key.toLowerCase() === 'm' || (e.key === 'Tab' && document.pointerLockElement === canvas))) {
+      e.preventDefault();
+      if (!e.repeat) openWms();
       return;
     }
     if (!e.repeat && (e.key === 'e' || e.key === 'E') && activeModal === 'none') {
@@ -642,6 +675,7 @@ async function bootstrap(): Promise<void> {
     document.getElementById('btn-pause')!.textContent = 'Tạm dừng';
   }
   let wasDriving = false;
+  let lastInteractLabel = '';
   engine.runRenderLoop(() => {
     const driving = !!state.transport?.vehicle.occupied;
     if (driving !== wasDriving) {
@@ -654,7 +688,10 @@ async function bootstrap(): Promise<void> {
       currentTarget = raycastInteractable(scene);
       if (state.transport?.vehicle.occupied) currentTarget = {interactKind:'equipment',interactId:'forklift',interactLabel:`Xe nâng · ${state.transport.vehicle.load ? 'Đang chở pallet' : 'Không tải'}${touchDevice ? '' : ' · R/F nâng hạ · G nhận/đặt · E rời xe'}`};
       if (currentTarget) {
-        interactLabel.textContent = currentTarget.interactLabel;
+        if (lastInteractLabel !== currentTarget.interactLabel) {
+          lastInteractLabel = currentTarget.interactLabel;
+          interactLabel.textContent = lastInteractLabel;
+        }
         interactPrompt.classList.add('visible');
       } else {
         interactPrompt.classList.remove('visible');
@@ -674,7 +711,14 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') checkpoint();
   });
-  window.addEventListener('pagehide', checkpoint);
+  window.addEventListener('pagehide', event => {
+    checkpoint();
+    if (!event.persisted) {
+      focusModal.disconnect();
+      world.dispose();
+      engine.dispose();
+    }
+  });
   window.addEventListener('pageshow', () => engine.resize());
 }
 

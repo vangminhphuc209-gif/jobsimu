@@ -72,3 +72,11 @@
 - Cải thiện khả năng đọc báo cáo trên màn hình hẹp, bổ sung điều khiển xe nâng cảm ứng và trạng thái tải. Bản lưu khôi phục vị trí đi bộ hoặc trạng thái xe, bước phản tư và lối xem lại báo cáo.
 - Typecheck, 22 kiểm thử game, build, phát lại nghiệp vụ trọn ca, kiểm thử tích hợp Logistics và báo cáo PHP, cùng kiểm tra HTTP local đều đạt. Chờ kiểm tra thực tế bố cục, vùng chạm, console và khả năng chơi tiếp trên thiết bị.
 - Phiếu nghiệm thu: [REAL_DEVICE_PHASE5.md](REAL_DEVICE_PHASE5.md).
+
+## 2026-12-12 · Phân luồng kiện, nhận diện kho và HUD
+
+- Lát cắt IN-01 thêm băng chuyền procedural, bảng điều khiển kiểm tình trạng kiện và hai luồng lưu kho/cách ly. Chọn sai giữ nguyên vị trí kiểm đếm. Xác nhận sau khi kiểm đủ dùng sự kiện RECEIVE_COUNT và bộ xác thực WMS hiện hữu. Tiến độ xem từng kiện được giữ trong phiên chơi, số đếm đã xác nhận tiếp tục dùng cơ chế lưu ca hiện hữu.
+- Kho có sàn bê tông, vật liệu kim loại sơn, cao su và carton, vạch đi bộ, ánh sáng nền và một shadow map cho vật thể tĩnh ở cấu hình tiêu chuẩn. Chế độ nhẹ bỏ texture bê tông và shadow map. Mười bốn con lăn dùng chung một mesh gốc. Giữ bố cục sáu khu, cơ chế xe nâng, đơn hàng, và tiến độ lưu.
+- HUD thêm keycap E bề mặt sáng, bảng tối tương phản, progress có tên, phím M mở WMS, và giữ Tab làm phím tắt khi đang khóa con trỏ. Modal giữ vòng focus. Báo cáo có số đếm đạt/cách ly và hoạt động phản tư về đường đi của một kiện lỗi.
+- Tài nguyên do mã sinh ở runtime được ghi trong phần proceduralAssets. Trình xác thực trên bản làm việc riêng báo 24 tài nguyên hiện có, 0 lỗi, 1.570,5 KiB. Không thêm tệp GLB, texture tải qua mạng hay âm thanh bên thứ ba.
+- Đã chạy TypeScript check, 25 kiểm thử Vitest và build local. Vite báo chunk Babylon chính vượt 500 kB. NullEngine kiểm tra cấu trúc băng chuyền, va chạm và chia sẻ material. Kiểm tra hiển thị, cảm giác điều khiển và FPS trên thiết bị học sinh chưa thực hiện.

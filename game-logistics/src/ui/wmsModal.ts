@@ -1,3 +1,5 @@
+import { mountReceivingConveyor } from './receivingConveyorPanel';
+import type { ConveyorWorkbench } from './receivingConveyorPanel';
 import { getAvailableQty } from '../domain/scenarioData';
 import { DECISION_CHALLENGES } from '../domain/decisionChallenges';
 import { getMissionDisplay } from './missionGuidance';
@@ -13,7 +15,8 @@ export function renderWmsContent(
   onTabChange: (tab: WmsTab) => void,
   dispatch: (action: GameAction) => void,
   onClose: () => void,
-  touch = false
+  touch = false,
+  conveyor?: ConveyorWorkbench
 ): void {
   const advanceCheck = canAdvanceFromPhase(state);
 
@@ -219,6 +222,9 @@ export function renderWmsContent(
     `;
   }
 
+  if (conveyor && activeTab === 'receiving' && state.phase === 'receiving') {
+    bodyHtml = '<div id="receiving-conveyor"></div>' + bodyHtml;
+  }
   if (state.transport && activeTab === 'receiving') {
     bodyHtml = bodyHtml.replace(/<button([^>]*id="btn-put-[^>]+)>.*?<\/button>/g, '<span class="badge badge-warn">Dùng xe nâng → ô đích</span>');
     bodyHtml += touch ? '<p>Dùng nút Tương tác để quét pallet và vào/ra xe. Kéo cần để lái, giữ Nâng hoặc Hạ để chỉnh càng và bấm Nhận / đặt tại ô A01, B01 hoặc HOLD-01.</p>' : '<p>Quét nhãn pallet ở khu nhập bằng E. Xe nâng: E vào/ra, WASD lái, R/F nâng hạ, G nhận/đặt. Các ô sàn A01, B01, HOLD-01 là đích lưu kho.</p>';
@@ -237,6 +243,9 @@ export function renderWmsContent(
       <div class="modal-body">${bodyHtml}</div>
     </div>
   `;
+
+  const conveyorHost = container.querySelector<HTMLElement>('#receiving-conveyor');
+  if (conveyorHost && conveyor) mountReceivingConveyor(conveyorHost, state, conveyor, dispatch);
 
   container.querySelector('#wms-close-btn')?.addEventListener('click', onClose);
   container.querySelectorAll<HTMLButtonElement>('[data-challenge]').forEach(btn => btn.addEventListener('click', () => dispatch({ type: 'SCENARIO_DECISION', challengeId: btn.dataset.challenge!, choice: btn.dataset.choice! })));

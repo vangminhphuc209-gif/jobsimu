@@ -32,7 +32,7 @@ export function getMissionDisplay(state: GameState, touch = false): MissionDispl
         title: 'Làm quen văn phòng điều phối',
         instruction: touch
           ? 'Gặp Quản lý kho (Chú Hùng), mở WMS và quét thử kiện hàng mẫu bằng nút Tương tác.'
-          : 'Gặp Quản lý kho (Chú Hùng), mở hệ thống WMS (phím Tab hoặc bàn máy tính) và quét thử kiện hàng mẫu.',
+          : 'Gặp Quản lý kho (Chú Hùng), mở hệ thống WMS (phím M hoặc bàn máy tính) và quét thử kiện hàng mẫu.',
         progressPercent,
         hints: [
           'Nhắc mục tiêu: Hoàn thành 3 việc tại Vùng A trước khi ra khu nhập hàng.',

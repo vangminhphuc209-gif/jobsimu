@@ -157,6 +157,17 @@ export function renderReportModal(
         <button class="btn" id="rep-close">Đóng</button>
       </div>
       <div class="modal-body">
+        <div class="card-box">
+          <h3>Bạn vừa làm những việc gì?</h3>
+          <ul>
+            ${Object.values(state.receivingManifest).filter(line => line.counted).map(line =>
+              `<li>Kiểm đếm ${line.sku}: ${line.actualGood} đạt và ${line.actualDamaged} cần cách ly.</li>`
+            ).join('') || '<li>Chưa ghi nhận số đếm nhập hàng.</li>'}
+            <li>Bàn giao đúng nhãn giúp đơn hàng được nhận diện ở chặng vận chuyển tiếp theo.</li>
+          </ul>
+          <p>Thử vẽ lại đường đi của một kiện lỗi và đánh dấu bước cần báo sai lệch.</p>
+          <a class="btn" href="../../index.php?page=careers&amp;q=logistics">Tìm hiểu nghề Logistics trong JobSimu</a>
+        </div>
         <div class="card-box" style="border-left:4px solid #38bdf8;">
           <strong>Lưu ý sư phạm & giới hạn:</strong>
           <p style="margin:4px 0 0;color:#cbd5e1;">${report.disclaimer}</p>

@@ -1,4 +1,6 @@
 import { buildEquipment } from './equipmentBuilder';
+import { buildReceivingConveyor } from './receivingConveyorBuilder';
+import type { ReceivingLane } from '../domain/receivingConveyor';
 import {
   Color3,
   DynamicTexture,
@@ -9,6 +11,9 @@ import {
   Scene,
   SceneLoader,
   StandardMaterial,
+  PBRMetallicRoughnessMaterial,
+  ShadowGenerator,
+  RenderTargetTexture,
   Vector3,
   AbstractMesh,
   TransformNode,
@@ -25,6 +30,7 @@ import {
 export interface BuiltWorld {
   interactables: AbstractMesh[];
   npcRoots: Map<string, TransformNode>;
+  moveParcel: (lane: ReceivingLane) => void;
   dispose: () => void;
 }
 
@@ -33,6 +39,14 @@ function makeMat(scene: Scene, name: string, color: Color3, emissive?: Color3): 
   mat.diffuseColor = color;
   mat.specularColor = new Color3(0.08, 0.08, 0.08);
   if (emissive) mat.emissiveColor = emissive;
+  return mat;
+}
+
+function industrialMat(scene: Scene, name: string, color: Color3, metallic: number, roughness: number) {
+  const mat = new PBRMetallicRoughnessMaterial(name, scene);
+  mat.baseColor = color;
+  mat.metallic = metallic;
+  mat.roughness = roughness;
   return mat;
 }
 
@@ -157,9 +171,9 @@ function createRack(
   sku: string,
   interactables: AbstractMesh[]
 ): void {
-  const frameMat = makeMat(scene, `rackFrame-${id}`, new Color3(0.18, 0.25, 0.35));
-  const plankMat = makeMat(scene, `rackPlank-${id}`, new Color3(0.85, 0.58, 0.14));
-  const boxMat = makeMat(scene, `rackBox-${id}`, boxColor);
+  const frameMat = industrialMat(scene, `rackFrame-${id}`, Color3.FromHexString('#405761'), .28, .56);
+  const plankMat = industrialMat(scene, `rackPlank-${id}`, Color3.FromHexString('#b17b39'), .18, .71);
+  const boxMat = industrialMat(scene, `rackBox-${id}`, boxColor, .01, .92);
 
   const w = 3.2;
   const d = 1.2;
@@ -217,18 +231,46 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   const npcRoots = new Map<string, TransformNode>();
 
   const hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.95;
-  hemi.groundColor = new Color3(0.25, 0.28, 0.34);
+  hemi.intensity = .68;
+  hemi.diffuse = Color3.FromHexString('#e5edf0');
+  hemi.groundColor = new Color3(.36, .34, .29);
 
   const dir = new DirectionalLight('sun', new Vector3(-0.5, -1, -0.4), scene);
   dir.position = new Vector3(20, 15, 15);
-  dir.intensity = lowQuality ? 0.45 : 0.7;
+  dir.intensity = lowQuality ? .72 : 1.05;
+  dir.diffuse = Color3.FromHexString('#fff3da');
+  dir.shadowMinZ = 1;
+  dir.shadowMaxZ = 50;
+  const shadows = lowQuality ? null : new ShadowGenerator(512, dir);
+  if (shadows) {
+    shadows.usePercentageCloserFiltering = true;
+    shadows.bias = .0015;
+    shadows.darkness = .45;
+  }
+
+  const floorGrain = lowQuality ? null : new DynamicTexture('warehouse-concrete', { width: 128, height: 128 }, scene, true);
+  if (floorGrain) {
+    const ctx = floorGrain.getContext();
+    ctx.fillStyle = '#e3e1da';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 270; i++) {
+      ctx.fillStyle = i % 3 === 0 ? '#ceccc3' : '#edede7';
+      ctx.fillRect((i * 73) % 128, (i * 91 + Math.floor(i / 8)) % 128, 1, 1);
+    }
+    floorGrain.uScale = 5;
+    floorGrain.vScale = 5;
+    floorGrain.update();
+  }
 
   // Main floor with zone colors
   for (const z of ZONES) {
     const tile = MeshBuilder.CreateBox(`floor-${z.id}`, { width: z.w, height: 0.1, depth: z.d }, scene);
     tile.position = new Vector3(z.x + z.w / 2, -0.05, z.z + z.d / 2);
-    tile.material = makeMat(scene, `floorMat-${z.id}`, new Color3(...z.floorColor));
+    const concrete = Color3.FromHexString('#666c6b').scale(.78).add(new Color3(...z.floorColor).scale(.22));
+    const floor = industrialMat(scene, `floorMat-${z.id}`, concrete, .01, .96);
+    floor.baseTexture = floorGrain;
+    tile.material = floor;
+    tile.receiveShadows = !!shadows;
     tile.checkCollisions = true;
     tile.isPickable = false;
 
@@ -249,7 +291,7 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   lineH2.isPickable = false;
 
   // Perimeter walls
-  const wallMat = makeMat(scene, 'wallMat', new Color3(0.76, 0.8, 0.85));
+  const wallMat = industrialMat(scene, 'wallMat', Color3.FromHexString('#9ca39e'), .05, .86);
   const walls: [string, number, number, number, number, number][] = [
     ['wall-n', WAREHOUSE_WIDTH / 2, WAREHOUSE_HEIGHT / 2, 0, WAREHOUSE_WIDTH, 0.3],
     ['wall-s', WAREHOUSE_WIDTH / 2, WAREHOUSE_HEIGHT / 2, WAREHOUSE_DEPTH, WAREHOUSE_WIDTH, 0.3],
@@ -264,6 +306,15 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
     wall.material = wallMat;
     wall.checkCollisions = true;
     wall.isPickable = false;
+  }
+
+  // Painted paths inside the marked warehouse footprint, clear of storage and the forklift's route.
+  const walkway = industrialMat(scene, 'walkway-paint', Color3.FromHexString('#537d74'), .01, .89);
+  for (const [x, z, width, depth] of [[4.5, 5.35, 8.6, .75], [1, 11, .85, 10.5], [9.8, 18, 6.3, .75]]) {
+    const path = MeshBuilder.CreateBox(`walkway-${x}-${z}`, { width, depth, height: .008 }, scene);
+    path.position.set(x, .006, z);
+    path.material = walkway;
+    path.isPickable = false;
   }
 
   // Ceiling roof
@@ -293,21 +344,15 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
     sku: 'NB-01',
   }, true));
 
-  const supRoot = await placeGlb(scene, 'npc-supervisor.glb', new Vector3(6.5, 0, 2.6), -Math.PI / 2, 1.5, {
+  modelLoads.push(placeGlb(scene, 'npc-supervisor.glb', new Vector3(6.5, 0, 2.6), -Math.PI / 2, 1.5, {
     interactId: 'supervisor',
     interactLabel: 'Quản lý kho — Chú Hùng',
     interactKind: 'npc',
-  }, true);
-  npcRoots.set('supervisor', supRoot);
+  }, true).then(root => { npcRoots.set('supervisor', root); return root; }));
 
   // Zone B: Receiving (IN-01) + Conveyor + Scanner + Delivery Van
   modelLoads.push(placeGlb(scene, 'door-wide-open.glb', new Vector3(16, 0, 0.3), 0, 1.5));
-  modelLoads.push(placeGlb(scene, 'conveyor-stripe.glb', new Vector3(16, 0, 3.2), Math.PI / 2, 1.6, {
-    interactId: 'IN-01',
-    interactLabel: 'Trạm Nhập hàng & Kiểm đếm (IN-01)',
-    interactKind: 'station',
-    locationId: 'IN-01',
-  }, true));
+  const conveyor = buildReceivingConveyor(scene);
   modelLoads.push(placeGlb(scene, 'scanner-high.glb', new Vector3(18.2, 0, 3.2), 0, 1.5, {
     interactId: 'IN-01',
     interactLabel: 'Máy quét mã khu nhập hàng (IN-01)',
@@ -322,12 +367,11 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   }, true));
   modelLoads.push(placeGlb(scene, 'delivery-van.glb', new Vector3(24, 0, 2.5), Math.PI / 2, 1.25, undefined, true));
 
-  const workerRoot = await placeGlb(scene, 'npc-worker.glb', new Vector3(19.6, 0, 3.8), -Math.PI / 3, 1.5, {
+  modelLoads.push(placeGlb(scene, 'npc-worker.glb', new Vector3(19.6, 0, 3.8), -Math.PI / 3, 1.5, {
     interactId: 'worker',
     interactLabel: 'Nhân viên kiểm hàng — Anh Tuấn',
     interactKind: 'npc',
-  }, true);
-  npcRoots.set('worker', workerRoot);
+  }, true).then(root => { npcRoots.set('worker', root); return root; }));
 
   // Zone C: Storage Racks A01, B01, C01
   createRack(scene, 'A01', 4.5, 9.5, new Color3(0.68, 0.5, 0.32), 'NB-01', interactables);
@@ -374,12 +418,11 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
     locationId: 'OUT-01',
   }, true));
 
-  const driverRoot = await placeGlb(scene, 'npc-driver.glb', new Vector3(23.5, 0, 18.5), Math.PI, 1.5, {
+  modelLoads.push(placeGlb(scene, 'npc-driver.glb', new Vector3(23.5, 0, 18.5), Math.PI, 1.5, {
     interactId: 'driver',
     interactLabel: 'Nhân viên giao nhận — Chị Lan',
     interactKind: 'npc',
-  }, true);
-  npcRoots.set('driver', driverRoot);
+  }, true).then(root => { npcRoots.set('driver', root); return root; }));
 
   buildEquipment(scene, 'forklift', 15, 13);
   buildEquipment(scene, 'tug', 19.5, 13);
@@ -400,6 +443,16 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
 
   await Promise.all(modelLoads);
 
+  if (shadows) {
+    for (const mesh of scene.meshes) {
+      if (/^(?:[ABC]01-(?:post|plank|box)|conveyor-(?:deck|rail|leg))/.test(mesh.name)) {
+        shadows.addShadowCaster(mesh, false);
+      }
+    }
+    const map = shadows.getShadowMap();
+    if (map) map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  }
+
   // Collect all pickable meshes from loaded GLBs too
   for (const m of scene.meshes) {
     if (m.metadata && (m.metadata as InteractableMetadata).interactId) {
@@ -410,7 +463,9 @@ export async function buildWarehouseWorld(scene: Scene, lowQuality = false): Pro
   return {
     interactables,
     npcRoots,
+    moveParcel: conveyor.move,
     dispose: () => {
+      conveyor.dispose();
       interactables.length = 0;
       npcRoots.clear();
     },

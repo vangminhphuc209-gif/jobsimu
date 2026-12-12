@@ -3,6 +3,32 @@
   "generatedAt": "2026-12-01T08:49:09.642Z",
   "totalFiles": 24,
   "totalBytes": 1608152,
+  "proceduralAssets": [
+    {
+      "id": "inbound-conveyor",
+      "name": "Băng chuyền IN-01",
+      "source": "src/world/receivingConveyorBuilder.ts",
+      "rights": "Tài nguyên do mã JobSimu tạo tại runtime; không có đầu vào tài nguyên bên thứ ba.",
+      "format": "Babylon.js geometry",
+      "runtimeFileBytes": 0,
+      "geometry": "Khung, 14 con lăn từ một mesh gốc, và một kiện tái sử dụng",
+      "texture": "Không dùng texture",
+      "usage": "Kiểm đếm và phân luồng lưu kho hoặc cách ly",
+      "optimization": "InstancedMesh và một kiện hiển thị mỗi lượt"
+    },
+    {
+      "id": "floor-industrial",
+      "name": "Sàn bê tông và vạch đi bộ",
+      "source": "src/world/warehouseBuilder.ts",
+      "rights": "Tài nguyên do mã JobSimu tạo tại runtime; không có đầu vào tài nguyên bên thứ ba.",
+      "format": "Babylon.js geometry / DynamicTexture",
+      "runtimeFileBytes": 0,
+      "geometry": "6 tấm sàn theo khu và 3 dải vạch lối đi",
+      "texture": "1 texture procedural 128×128 dùng chung ở chế độ tiêu chuẩn",
+      "usage": "Định vị khu và phân luồng trong kho",
+      "optimization": "Tái sử dụng texture; chế độ nhẹ bỏ texture và shadow map"
+    }
+  ],
   "entries": [
     {
       "id": "conveyor.long",

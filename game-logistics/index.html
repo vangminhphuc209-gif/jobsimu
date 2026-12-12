@@ -10,21 +10,21 @@
   <div id="crosshair" aria-hidden="true"></div>
 
   <div class="hud-top-left" id="hud-mission">
-    <span class="hud-phase-badge" id="hud-step">Đang tải...</span>
+    <span class="hud-phase-badge" id="hud-step">Đang tải…</span>
     <h1 class="hud-mission-title" id="hud-title">Hành trình của một đơn hàng</h1>
-    <p class="hud-mission-desc" id="hud-desc">Vui lòng chờ tải mô hình kho hàng...</p>
-    <div class="hud-progress-bar"><div class="hud-progress-fill" id="hud-progress" style="width:0%"></div></div>
+    <p class="hud-mission-desc" id="hud-desc">Đang tải mô hình kho hàng…</p>
+    <div class="hud-progress-bar" role="progressbar" aria-label="Tiến độ nhiệm vụ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="hud-progress-fill" id="hud-progress" style="width:0%"></div></div>
   </div>
 
   <div class="hud-top-right">
-    <button class="hud-btn hud-btn-primary" id="btn-wms">💻 WMS (Tab)</button>
-    <button class="hud-btn" id="btn-hint">💡 Gợi ý</button>
-    <button class="hud-btn" id="btn-mute">🔊 Âm thanh</button>
-    <button class="hud-btn" id="btn-pause">⏸ Menu (Esc)</button>
+    <button class="hud-btn hud-btn-primary" id="btn-wms">WMS (M)</button>
+    <button class="hud-btn" id="btn-hint">Gợi ý</button>
+    <button class="hud-btn" id="btn-mute">Âm thanh</button>
+    <button class="hud-btn" id="btn-pause">Tạm dừng (Esc)</button>
   </div>
 
   <button id="interact-prompt" type="button">
-    <span>[E]</span>
+    <kbd class="interaction-key">E</kbd>
     <span id="interact-label">Tương tác</span>
   </button>
 
